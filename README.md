@@ -4,6 +4,8 @@
 (Sound Canvas SC-55 to SC-8850, SC-880, SK-88Pro, MT-32 and CM series, MV-30, PRO-E, JV-1080/2080, XV-3080) —
 without its player UI, built as WebAssembly, with a web page that plays it from Web MIDI through an AudioWorklet.
 
+**Try it: https://mcmodulestudio.github.io/88emu_wasm/** (Chrome or Edge for Web MIDI)
+
 No ROMs are included. The page reads dumps of your own devices from your disk and never uploads them.
 
 ## Layout
@@ -30,6 +32,9 @@ python tools/serve.py                                # http://127.0.0.1:8670/ se
 
 `build-web/site` is the whole site: `index.html`, the scripts, `emu88.js` + `emu88.wasm` and `panel/`. After changing
 only files in `web/`, `cmake --build build-web --target web` copies them again.
+
+Every push to `main` builds the page with Emscripten 7.0.1 and publishes it on GitHub Pages
+(`.github/workflows/pages.yml`).
 
 Native (any C++20 compiler; the custom chips run on their interpreters, the bit-exact reference):
 
