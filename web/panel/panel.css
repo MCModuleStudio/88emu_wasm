@@ -1,0 +1,107 @@
+/* The front panel, after gearmulator's 88emuplayer/assets/emu88Player.rcss. Inside .p88 one CSS pixel is one dp of
+ * the 612 x 187 dp artwork; panel.js scales the whole box to the width it is given. */
+.p88wrap { position: relative; width: 100%; overflow: hidden; }
+.p88 { position: absolute; left: 0; top: 0; width: 612px; height: 187px; overflow: hidden; background: #000;
+	transform-origin: 0 0; user-select: none; -webkit-user-select: none; touch-action: none;
+	font-family: Roboto, "Segoe UI", Arial, sans-serif; }
+.p88 * { box-sizing: content-box; }
+.p88 .art { position: absolute; left: 0; top: 0; width: 612px; height: 187px; pointer-events: none; }
+
+/* displays */
+.p88 .lcd { position: absolute; left: 156px; top: 22px; width: 209px; height: 76px; pointer-events: none; }
+.p88 canvas.lcdCanvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+.p88.modelSc8850 .lcd { left: 165px; top: 28px; width: 175px; height: 70px; }
+.p88.modelCm .lcd { left: 162px; top: 23px; width: 218px; height: 41px; }
+.p88.modelCm .powerOffDisplay { padding-top: 14px; height: 27px; }
+.p88.modelCm32l .lcd { left: 162px; top: 34px; width: 218px; height: 20px; }
+.p88.modelCm32l .powerOffDisplay { padding-top: 4px; height: 16px; font-size: 11px; }
+.p88 .lcdSecond { display: none; position: absolute; left: 162px; top: 81px; width: 218px; height: 20px; pointer-events: none; }
+.p88.modelCm64 .lcdSecond.screen { display: block; }
+.p88.modelSc8820 .lcd { left: 164px; top: 28px; width: 180px; height: 71px; }
+.p88.modelMv30 .lcd { left: 162px; top: 23px; width: 291px; height: 78px; }
+.p88.modelProE .lcd { left: 162px; top: 23px; width: 218px; height: 41px; }
+.p88.modelProE .powerOffDisplay { padding-top: 14px; height: 27px; }
+.p88.modelNoDisplay .lcd.screen { visibility: hidden; }
+.p88 .powerOffPanel { background: #272c29; }
+.p88 .powerOffDisplay { display: none; background: #272c29; color: #81877f; text-align: center; padding-top: 26px;
+	height: 50px; font-size: 12px; }
+.p88.powerOff .powerOffDisplay { display: block; }
+.p88.powerOff .lcd.screen, .p88.powerOff .lcdSecond.screen, .p88.powerOff .overlay { visibility: hidden; }
+.p88.powerOff.modelCm64 .lcdSecond.powerOffPanel { display: block; }
+.p88 .lcdUnlit { display: none; }
+.p88.lcdUnpowered .lcdUnlit { display: block; }
+
+/* knobs */
+.p88 .volumeKnob { position: absolute; left: 112px; top: 24px; width: 28px; height: 28px; cursor: ns-resize;
+	background: url(assets/knob.png) 0 0 / 28px 868px no-repeat; }
+.p88.modelCm .volumeKnob, .p88.modelProE .volumeKnob { background-image: url(assets/cm_volume_knob.png); }
+.p88.modelMt32 .volumeKnob { background-image: url(assets/knob.png); }
+.p88 .encoder { position: absolute; cursor: grab; background-image: url(assets/value_knob.png); background-repeat: no-repeat; }
+.p88 .encoder.pressed { filter: brightness(0.73); }
+.p88 .deviceSelect { position: absolute; left: 25px; top: 160px; width: 120px; height: 24px; cursor: pointer; }
+.p88.modelCm .deviceSelect { width: 131px; }
+
+/* model groups */
+.p88 .model8850, .p88 .model880, .p88 .modelCmBezel, .p88 .modelMv30Panel, .p88 .modelProEPanel { display: none; }
+.p88.modelSc8850 .modelLegacy, .p88.modelSc880 .modelLegacy, .p88.modelProE .modelLegacy,
+.p88.modelNoPanel .modelLegacy { display: none; }
+.p88.modelSc8850 .model8850, .p88.modelSc880 .model880, .p88.modelCm .modelCmBezel,
+.p88.modelMv30 .modelMv30Panel, .p88.modelProE .modelProEPanel { display: block; }
+.p88.modelSc88VL .modelExtended, .p88.modelSc88VL .modelPreview { display: none; }
+.p88.modelSc55 .modelMap, .p88.modelSc55 .modelExtended, .p88.modelSc55 .modelPreview { display: none; }
+.p88 .overlay { position: absolute; left: 151px; top: 21px; width: 224px; height: 78px; pointer-events: none; }
+
+/* switches */
+.p88 .hit { position: absolute; margin: 0; padding: 0; background: transparent; border: 0; cursor: pointer; }
+.p88 .hit:hover { box-shadow: 0 0 2px #ffad5c; }
+.p88 .hit.pressed { background-color: rgba(0, 0, 0, 0.19); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.39); }
+.p88 .hit.disabled { cursor: default; box-shadow: none; background: transparent; }
+.p88 .face, .p88 .faceOn { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.p88 .faceOn { display: none; }
+.p88 .hit.pressed .face, .p88 .hit.pressed .faceOn { filter: brightness(0.73); }
+.p88 .hit.disabled .face { filter: brightness(0.4); }
+
+.p88 .modeButton { width: 15px; height: 15px; border-radius: 8px; }
+.p88 .modeButton .face, .p88 .modeButton .faceOn { left: -0.5px; top: -0.5px; width: 16px; height: 16px; }
+.p88 .modeButton.on .face { display: none; }
+.p88 .modeButton.on .faceOn { display: block; }
+.p88 .partRound { width: 13px; height: 13px; border-radius: 7px; }
+.p88 .preview { width: 20px; height: 20px; border-radius: 10px; }
+.p88 .rocker { width: 27px; height: 9px; border-radius: 5px; }
+
+.p88 .sc8850PanelButton { width: 17px; height: 17px; border-radius: 9px; }
+.p88 .sc8850LedButton.on .face { display: none; }
+.p88 .sc8850LedButton.on .faceOn { display: block; }
+.p88 .sc8850Preview { left: 114px; top: 76px; width: 24px; height: 25px; border-radius: 12px; }
+.p88 .sc880Key { width: 18px; height: 8px; border-radius: 1px; }
+.p88 .sc880LampKey.on .face { display: none; }
+.p88 .sc880LampKey.on .faceOn { display: block; }
+
+.p88 .panelLed { position: absolute; pointer-events: none; }
+.p88 .panelLed > * { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: none; }
+.p88 .panelLed > .ledOff { display: block; }
+.p88 .panelLed.on > .ledOff { display: none; }
+.p88 .panelLed.on > .ledOn { display: block; }
+.p88 .efxLed.green > .ledOn { display: none; }
+.p88 .efxLed.green > .ledGreen { display: block; }
+.p88 .efxLed.green.red > .ledGreen { display: none; }
+.p88 .efxLed.green.red > .ledAmber { display: block; }
+.p88 .selectorLed { width: 8.3467px; height: 8px; }
+.p88 .efxLed { width: 9px; height: 9px; }
+.p88 .cmMidiLed { width: 21px; height: 18px; }
+
+.p88 .mv30Key { width: 54px; height: 14px; border-radius: 0.3px; }
+.p88 .mv30Small { width: 16px; height: 14px; border-radius: 0.3px; }
+.p88 .mv30Arrow:hover { box-shadow: none; }
+.p88 .mv30Key.pressed, .p88 .mv30Small.pressed, .p88 .mv30Arrow.pressed { background: transparent; box-shadow: none; }
+
+.p88 .proeKey { background-color: #34342f; border-radius: 1.5px; box-shadow: 0 0.6px 0.8px rgba(0, 0, 0, 0.47);
+	font-size: 4.6px; font-weight: bold; color: #e4e2d6; text-align: center; white-space: nowrap; overflow: hidden; }
+.p88 .proeKey.pressed { background-color: #1d1d1a; color: #fff; box-shadow: inset 0 0.8px 1px rgba(0, 0, 0, 0.63); }
+.p88 .proeLamp { position: absolute; left: 1.8px; top: 1.8px; width: 3px; height: 3px; border-radius: 1.5px; background: #4a1d16; pointer-events: none; }
+.p88 .proeKey.on .proeLamp { background: #ff4a2e; box-shadow: 0 0 1.5px #ff4a2e; }
+.p88 .proeBeat { position: absolute; width: 5px; height: 5px; border-radius: 2.5px; background: #4a1d16;
+	box-shadow: inset 0 0.5px 0.8px rgba(0, 0, 0, 0.55); pointer-events: none; }
+.p88 .proeBeat.on { background: #ff4a2e; box-shadow: 0 0 2px #ff4a2e; }
+.p88 .proeCaption { position: absolute; font-size: 5px; font-weight: bold; color: #2a2a26; pointer-events: none; white-space: nowrap; }
+.p88 .proeDialCaption { width: 72px; text-align: right; }

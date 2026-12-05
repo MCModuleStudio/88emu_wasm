@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>88emu Web</title>
+<style>
+	:root {
+		--bg: #15171a; --card: #1e2125; --line: #30353b; --text: #e3e5e8; --muted: #9aa1a9; --accent: #ff7a1a;
+		--accent-text: #1a1006; --ok: #6fcf7a; --warn: #ffb347; --bad: #ff6b5b; --input: #26292e;
+		color-scheme: dark;
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; }
+	header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 14px 16px 6px; max-width: 1260px; margin: 0 auto; }
+	h1 { margin: 0; font-size: 20px; font-weight: 600; }
+	.sub { color: var(--muted); font-size: 13px; }
+	main { max-width: 1260px; margin: 0 auto; padding: 0 16px 24px; }
+	#panelSection { margin: 8px 0 12px; border-radius: 6px; overflow: hidden; background: #000; }
+	.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; }
+	.row { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+	.row:last-of-type { border-bottom: 0; }
+	.row > .label { width: 44px; color: var(--muted); flex: none; }
+	button, select, input[type=range] { font: inherit; color: var(--text); }
+	button { background: var(--input); border: 1px solid var(--line); border-radius: 5px; padding: 4px 12px; cursor: pointer; }
+	button:hover:not(:disabled) { border-color: #4a5058; }
+	button:disabled { opacity: 0.45; cursor: default; }
+	button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+	button.primary.on { background: var(--input); color: var(--text); border-color: var(--line); }
+	select { background: var(--input); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; max-width: 100%; }
+	.hint { color: var(--muted); font-size: 13px; }
+	.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+	#volume { width: 150px; accent-color: var(--accent); }
+	.status { margin-left: auto; font-size: 13px; color: var(--muted); }
+	.status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.bad { color: var(--bad); }
+	#midiInputs { display: flex; flex-direction: column; gap: 4px; flex: 1 1 280px; min-width: 0; }
+	.midiIn { display: flex; align-items: center; gap: 8px; min-width: 0; }
+	.midiIn .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
+	.dot { width: 8px; height: 8px; border-radius: 50%; background: #3a3f45; flex: none; }
+	.dot.act { background: var(--ok); }
+	.stats { color: var(--muted); font-size: 12px; padding: 6px 0 4px; font-variant-numeric: tabular-nums; }
+	.foot { color: var(--muted); font-size: 12px; margin-top: 14px; }
+	.foot a { color: var(--muted); }
+	body.dragging main .card { outline: 2px dashed var(--accent); outline-offset: 2px; }
+	@media (max-width: 560px) { .row > .label { width: 100%; } .status { margin-left: 0; width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+	<h1>88emu Web</h1>
+	<span class="sub">Roland 声源模块模拟，gearmulator 88emu 编译成 WebAssembly</span>
+	<span id="status" class="status">正在加载模拟器…</span>
+</header>
+<main>
+	<section id="panelSection" hidden><div id="panelHost"></div></section>
+	<section class="card">
+		<div class="row">
+			<span class="label">ROM</span>
+			<button id="pickFolder">选择文件夹</button>
+			<button id="pickFiles">选择文件</button>
+			<span id="romInfo" class="hint">也可以把 ROM 文件或文件夹拖进页面。文件只在本机读取，不会上传。</span>
+			<input type="file" id="folderInput" webkitdirectory multiple hidden>
+			<input type="file" id="filesInput" multiple hidden>
+		</div>
+		<div class="row">
+			<span class="label">机型</span>
+			<select id="device" disabled><option>先选择 ROM</option></select>
+			<button id="power" class="primary" disabled>开机</button>
+			<button id="reset" disabled title="发送机型自己的复位：Sound Canvas 系列是 GS Reset，MT-32/CM 系列是全部参数复位">复位</button>
+			<button id="silence" disabled title="所有通道 All Sound Off（MT-32/CM 系列为 Hold Off + All Notes Off）">静音</button>
+		</div>
+		<div class="row">
+			<span class="label">MIDI</span>
+			<button id="midiEnable">启用 Web MIDI</button>
+			<div id="midiInputs"></div>
+		</div>
+		<div class="row">
+			<span class="label">音量</span>
+			<input type="range" id="volume" min="0" max="200" step="1" value="100">
+			<span id="volumeText" class="hint">100%</span>
+			<span class="label" style="width:auto;margin-left:12px">缓冲</span>
+			<select id="buffer">
+				<option value="1024">低延迟</option>
+				<option value="2048">标准</option>
+				<option value="4096">稳定</option>
+				<option value="8192">很稳定</option>
+			</select>
+			<label class="check" style="margin-left:12px"><input type="checkbox" id="panelToggle"> 显示面板</label>
+		</div>
+		<div id="stats" class="stats"></div>
+	</section>
+	<p class="foot">
+		88emu 来自 <a href="https://github.com/dsp56300/gearmulator" rel="noopener">gearmulator</a>（The Usual Suspects），GPL-3.0。
+		本页不附带任何 ROM，需要自备设备 ROM 的转储。
+		<a href="https://github.com/MCModuleStudio/88emu_wasm" rel="noopener">源代码</a>
+	</p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

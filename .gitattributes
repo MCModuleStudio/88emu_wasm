@@ -1,0 +1,4 @@
+# Upstream files and the patches against them keep their bytes (gearmulator uses CRLF).
+src/** -text
+patches/** -text
+web/panel/assets/** binary

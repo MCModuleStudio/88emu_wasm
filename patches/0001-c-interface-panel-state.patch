@@ -1,0 +1,122 @@
+diff --git a/src/ronaldo/88emu/88lib/c_interface.cpp b/src/ronaldo/88emu/88lib/c_interface.cpp
+index 33aaa56..4c3c4a2 100644
+--- a/src/ronaldo/88emu/88lib/c_interface.cpp
++++ b/src/ronaldo/88emu/88lib/c_interface.cpp
+@@ -480,6 +480,61 @@ int emu88_is_display_on(const emu88_context _context, const unsigned _screen)
+ 	return _context->device->displaySnapshot().screens[_screen].displayOn ? 1 : 0;
+ }
+ 
++uint32_t emu88_get_display_revision(const emu88_context _context)
++{
++	if(!_context || !_context->device)
++		return 0;
++	return static_cast<uint32_t>(_context->device->displaySnapshot().revision);
++}
++
++size_t emu88_get_screen(const emu88_context _context, const unsigned _screen, emu88_screen* _info, uint8_t* _dots,
++                        const size_t _dotsSize)
++{
++	if(!_info)
++		return 0;
++	*_info = {};
++	if(!_context || !_context->device || _screen >= 2)
++		return 0;
++	using Snapshot = emu88Lib::HardwareDevice::DisplaySnapshot;
++	const auto snapshot = _context->device->displaySnapshot();
++	const auto& s = snapshot.screens[_screen];
++	_info->type = s.type == Snapshot::Type::Character ? EMU88_SCREEN_CHARACTER
++	            : s.type == Snapshot::Type::Graphic ? EMU88_SCREEN_GRAPHIC : EMU88_SCREEN_NONE;
++	_info->flags = (s.displayOn ? EMU88_SCREEN_DISPLAY_ON : 0) | (s.powered ? EMU88_SCREEN_POWERED : 0) |
++	               (s.hasDigitalSegment ? EMU88_SCREEN_HAS_SEGMENTS : 0);
++	std::copy(s.ddRam.begin(), s.ddRam.end(), _info->ddram);
++	std::copy(s.cgRam.begin(), s.cgRam.end(), _info->cgram);
++	std::copy(s.dseg.begin(), s.dseg.end(), _info->segments);
++	if(s.type != Snapshot::Type::Graphic || s.mono.size() != static_cast<size_t>(s.width) * s.height)
++		return 0;
++	_info->width = s.width;
++	_info->height = s.height;
++	if(_dots && _dotsSize >= s.mono.size())
++		std::copy(s.mono.begin(), s.mono.end(), _dots);
++	return s.mono.size();
++}
++
++emu88_return_code emu88_set_panel_buttons_wide(const emu88_context _context, const uint32_t _low, const uint32_t _high)
++{
++	if(!_context)
++		return EMU88_RC_INVALID_ARGUMENT;
++	if(!_context->device)
++		return EMU88_RC_NOT_OPENED;
++	_context->device->setPanelButtons(static_cast<uint64_t>(_high) << 32 | _low);
++	return EMU88_RC_OK;
++}
++
++emu88_return_code emu88_set_mv30_panel(const emu88_context _context, const uint32_t _low, const uint32_t _high,
++                                       const int _footswitch)
++{
++	if(!_context)
++		return EMU88_RC_INVALID_ARGUMENT;
++	if(!_context->device)
++		return EMU88_RC_NOT_OPENED;
++	_context->device->setMv30Panel(static_cast<uint64_t>(_high) << 32 | _low, _footswitch != 0);
++	return EMU88_RC_OK;
++}
++
+ // ---- audio
+ 
+ void emu88_render_float(const emu88_context _context, float* _stream, const uint32_t _length)
+diff --git a/src/ronaldo/88emu/88lib/c_interface.h b/src/ronaldo/88emu/88lib/c_interface.h
+index 2dc42bb..7346366 100644
+--- a/src/ronaldo/88emu/88lib/c_interface.h
++++ b/src/ronaldo/88emu/88lib/c_interface.h
+@@ -235,6 +235,51 @@ EMU88_EXPORT size_t emu88_get_display_text(emu88_context context, unsigned scree
+ /* Whether that display is switched on, 1 or 0. */
+ EMU88_EXPORT int emu88_is_display_on(emu88_context context, unsigned screen);
+ 
++/* == Front panel as data ==
++ * For a host that draws the device's own panel: what each display shows, as the firmware left it. */
++
++enum
++{
++	EMU88_SCREEN_NONE = 0,
++	/* An HD44780's memory: the SC-88 family's panel, drawn from ddram and cgram. */
++	EMU88_SCREEN_CHARACTER = 1,
++	/* A dot grid, width x height: the SC-8850, SC-880, MV-30 and the CM/MT-32 displays. */
++	EMU88_SCREEN_GRAPHIC = 2
++};
++
++enum
++{
++	EMU88_SCREEN_DISPLAY_ON = 1,
++	/* The panel has its supply; a board in standby cuts it, and the glass goes dark. */
++	EMU88_SCREEN_POWERED = 2,
++	/* segments holds the SC-880's 25 eight-segment digits. */
++	EMU88_SCREEN_HAS_SEGMENTS = 4
++};
++
++typedef struct
++{
++	uint32_t type;		/* EMU88_SCREEN_* */
++	uint32_t flags;		/* EMU88_SCREEN_DISPLAY_ON | ... */
++	uint32_t width;		/* a graphic screen's dots; 0 otherwise */
++	uint32_t height;
++	uint8_t ddram[80];	/* a character screen's display RAM, line * 40 + column */
++	uint8_t cgram[64];	/* and its eight user glyphs */
++	uint8_t segments[28];	/* one byte per digit, bit 0 = a ... bit 6 = g, bit 7 = the point */
++} emu88_screen;
++
++/* Changes whenever a display or lamp shows something new; 0 while closed. Poll it, and read the
++ * screens and emu88_get_panel_leds() only when it moved. */
++EMU88_EXPORT uint32_t emu88_get_display_revision(emu88_context context);
++/* Describes display `screen` (0, or 1 for the CM-64's second) in *info and, on a graphic screen,
++ * copies its width * height dots (row major, nonzero = lit) to dots if dots_size is large enough.
++ * Returns the number of dots of a graphic screen, 0 for any other; *info is zeroed when the screen
++ * does not exist or the synth is closed. */
++EMU88_EXPORT size_t emu88_get_screen(emu88_context context, unsigned screen, emu88_screen* info, uint8_t* dots, size_t dots_size);
++/* emu88_set_panel_buttons() for boards with more than 32 switches (the PRO-E): the two halves of the set. */
++EMU88_EXPORT emu88_return_code emu88_set_panel_buttons_wide(emu88_context context, uint32_t low, uint32_t high);
++/* The MV-30's switches, a bit per emu88Lib::Mv30Button in two halves, and its footswitch. */
++EMU88_EXPORT emu88_return_code emu88_set_mv30_panel(emu88_context context, uint32_t low, uint32_t high, int footswitch);
++
+ /* == Audio ==
+  * `length` counts stereo frames; `stream` takes 2 * length interleaved samples. Rendering a
+  * closed synth produces silence. */
