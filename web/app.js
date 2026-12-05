@@ -354,11 +354,11 @@ window.addEventListener('drop', async (e) => {
 
 // ---- Web MIDI ----
 // As 88emuPlayer's MIDI settings: the output the device's MIDI OUT goes to, and every input with the part groups it
-// plays, A to D (the device's MIDI inputs: IN A/B, the SC-8850's USB cables). No group lit: the input is closed. A
-// group the device does not have stays selectable, dimmed; its messages are dropped.
+// plays, A to D (the device's MIDI inputs: IN A/B, the SC-8850's USB cables). No group lit: the input is closed, as
+// every input starts. A group the device does not have stays selectable, dimmed; its messages are dropped. A lamp
+// before each input's name lights with the messages that reach the device.
 
 const GROUP_NAMES = ['A', 'B', 'C', 'D'];
-const GROUP_A = 1;
 let midiPorts = '';		// the ports the list was made for
 
 function devicePorts() {
@@ -366,8 +366,7 @@ function devicePorts() {
 	return Math.max(1, d?.ports || 1);
 }
 
-// An input without a choice of its own plays group A, as every input used to.
-const inputGroups = (input) => settings.midi.groups[input.id] ?? GROUP_A;
+const inputGroups = (input) => settings.midi.groups[input.id] ?? 0;
 
 async function enableMidi() {
 	const msg = $('midiMsg');
@@ -393,15 +392,25 @@ const portsKey = () => [...midiAccess.inputs.values(), ...midiAccess.outputs.val
 	.map((p) => p.type + p.id + p.name + p.state).join('|');
 
 // An input with groups lit is open and plays them; one with none is closed, so that other programs can have it.
-function connectInput(input) {
+function connectInput(input, lamp) {
 	const groups = inputGroups(input);
 	if (!groups) {
 		input.onmidimessage = null;
 		input.close().catch(() => { });
+		lamp.classList.remove('act');
 		return;
 	}
+	let blink = 0;
 	input.onmidimessage = (e) => {
-		if (runningId !== null) worker.postMessage({ t: 'midi', groups: inputGroups(input), data: e.data });
+		if (runningId === null) return;
+		const groups = inputGroups(input);
+		worker.postMessage({ t: 'midi', groups, data: e.data });
+		// note and controller traffic for a group the device has lights the lamp; clock and active sensing do not
+		if (e.data[0] < 0xf8 && groups & ((1 << devicePorts()) - 1)) {
+			lamp.classList.add('act');
+			clearTimeout(blink);
+			blink = setTimeout(() => lamp.classList.remove('act'), 120);
+		}
 	};
 }
 
@@ -420,6 +429,8 @@ function renderMidi() {
 	for (const input of inputs) {
 		const row = document.createElement('div');
 		row.className = 'midiIn';
+		const lamp = document.createElement('span');
+		lamp.className = 'dot';
 		const name = document.createElement('span');
 		name.className = 'name';
 		name.textContent = input.name || input.id;
@@ -435,7 +446,7 @@ function renderMidi() {
 			b.onclick = () => {
 				settings.midi.groups[input.id] = inputGroups(input) ^ (1 << i);
 				save();
-				connectInput(input);
+				connectInput(input, lamp);
 				show();
 			};
 			seg.appendChild(b);
@@ -447,9 +458,9 @@ function renderMidi() {
 			b.setAttribute('aria-pressed', String(on));
 		});
 		show();
-		row.append(name, seg);
+		row.append(lamp, name, seg);
 		box.appendChild(row);
-		connectInput(input);
+		connectInput(input, lamp);
 	}
 }
 

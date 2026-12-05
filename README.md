@@ -60,8 +60,8 @@ python tools/cmpraw.py native.f32 wasm.f32
   needs, by name and size. Booting runs the firmware for a moment (about 1 s for an SC-88Pro, 7 s for an XV-3080).
 - **MIDI**: as 88emuPlayer's MIDI settings: an output for the device's MIDI OUT (replies to data requests and the
   like), and every Web MIDI input with the part groups A-D it plays (the device's inputs: two on the SC-88 family,
-  four on the SC-8850), SysEx included. An input with no group lit is closed. Chrome and Edge have Web MIDI; it needs
-  `localhost` or https.
+  four on the SC-8850), SysEx included. An input with no group lit is closed, as every input starts; a lamp shows
+  its traffic. Chrome and Edge have Web MIDI; it needs `localhost` or https.
 - **Panel and player** (optional, off and not even loaded when unchecked): the device's front panel as 88emuPlayer
   draws it, with its display, switches, lamps and knobs and the player's keyboard shortcuts, and its playlist:
   `.mid` / `.kar` and Recomposer `.rcp` / `.r36` / `.g36` files, added with the folder button or dropped on the page.
