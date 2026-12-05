@@ -1,7 +1,7 @@
 gearmulator 887dc56ce72b1226a59d773114d894d12e0ef928 (2026-12-04)
 dsp56300    8b731966f9792789adc39fe180a8cf68508f816a
 taken from HEAD (the checkout had uncommitted changes, left out)
-patches: 0001-c-interface-panel-state.patch, 0002-song-player-without-juce.patch
+patches: 0001-c-interface-panel-state.patch, 0002-song-player-without-juce.patch, 0003-c-interface-midi-out.patch
 
 309 files:
   3rdparty/libresample/include/libresample.h

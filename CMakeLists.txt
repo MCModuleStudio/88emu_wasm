@@ -45,6 +45,9 @@ if(EMSCRIPTEN)
 	# c_interface.h and wasm/emu88_player.h is exported under its C name with a leading underscore, as Emscripten does.
 	file(READ ${S}/ronaldo/88emu/88lib/c_interface.h EMU88_HEADER)
 	file(READ ${CMAKE_CURRENT_SOURCE_DIR}/wasm/emu88_player.h EMU88_PLAYER_HEADER)
+	# a function added to either header is exported by the next build, which configures again
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+		${S}/ronaldo/88emu/88lib/c_interface.h ${CMAKE_CURRENT_SOURCE_DIR}/wasm/emu88_player.h)
 	string(REGEX MATCHALL "emu88_[a-z0-9_]+\\(" EMU88_CALLS "${EMU88_HEADER}${EMU88_PLAYER_HEADER}")
 	list(REMOVE_DUPLICATES EMU88_CALLS)
 	set(EMU88_EXPORTS _malloc _free)

@@ -53,12 +53,15 @@ python tools/cmpraw.py native.f32 wasm.f32
 
 ## The page
 
-- **ROM**: pick a folder or files, or drop them on the page. Images are identified by content; the worker mounts the
-  files (Emscripten WORKERFS) and reads only what a device needs.
-- **Device**: every model 88emu knows; those whose ROMs were not found are listed but disabled, their tooltip says what
-  is missing. Booting runs the firmware for a moment (about 1 s for an SC-88Pro, 7 s for an XV-3080).
-- **MIDI**: each Web MIDI input can be routed to one of the device's inputs (two on the SC-88 family, four on the
-  SC-8850), SysEx included. Chrome and Edge have Web MIDI; it needs `localhost` or https.
+- **ROM**: pick a folder or files, or drop them on the page. A file with a board's standard name and the right size is
+  used as that ROM (so a patched image works), anything else is identified by content; the worker mounts the files
+  (Emscripten WORKERFS) and reads only what a device needs.
+- **Device**: every model 88emu knows. One whose ROMs were not found can still be chosen: the page lists the files it
+  needs, by name and size. Booting runs the firmware for a moment (about 1 s for an SC-88Pro, 7 s for an XV-3080).
+- **MIDI**: as 88emuPlayer's MIDI settings: an output for the device's MIDI OUT (replies to data requests and the
+  like), and every Web MIDI input with the part groups A-D it plays (the device's inputs: two on the SC-88 family,
+  four on the SC-8850), SysEx included. An input with no group lit is closed. Chrome and Edge have Web MIDI; it needs
+  `localhost` or https.
 - **Panel and player** (optional, off and not even loaded when unchecked): the device's front panel as 88emuPlayer
   draws it, with its display, switches, lamps and knobs and the player's keyboard shortcuts, and its playlist:
   `.mid` / `.kar` and Recomposer `.rcp` / `.r36` / `.g36` files, added with the folder button or dropped on the page.
@@ -87,7 +90,8 @@ instead). The files come byte for byte from the blobs, whatever the machine's `c
 `patches/0001-c-interface-panel-state.patch` adds to the C interface what a host needs to draw the panel: the
 display contents (`emu88_get_screen`, `emu88_get_display_revision`) and the PRO-E's and MV-30's switch sets.
 `patches/0002-song-player-without-juce.patch` takes JUCE out of the song player; `wasm/player_midi_file.cpp` stands
-in for its JUCE file reader.
+in for its JUCE file reader. `patches/0003-c-interface-midi-out.patch` keeps what the device sends on its MIDI OUT
+for `emu88_read_midi_out` (the C interface rendered it and dropped it).
 
 ## License
 

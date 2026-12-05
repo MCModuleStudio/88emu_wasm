@@ -2,23 +2,26 @@
 // page. Audio goes straight to the AudioWorklet over a MessagePort; everything else is a message to or from the page.
 //
 // page -> worker  { t: 'init', audio: MessagePort }   { t: 'roms', files: [File] }   { t: 'boot', id, sampleRate }
-//                 { t: 'off' }  { t: 'midi', port, data }  { t: 'reset' }  { t: 'silence' }  { t: 'target', frames }
+//                 { t: 'off' }  { t: 'midi', groups, data }  { t: 'midiOut', on }  { t: 'reset' }  { t: 'silence' }
+//                 { t: 'target', frames }
 //                 { t: 'panel', on }  { t: 'buttons', lo, hi }  { t: 'mv30', lo, hi, foot }  { t: 'encoder', d }
 //                 { t: 'songs', files: [File] }  { t: 'player', op: play|toggle|stop|remove|move|clear, index, from, to }
 //                 { t: 'songReset', mode }
 // worker -> page  { t: 'ready', version, devices }  { t: 'devices', devices, files }  { t: 'booting', id }
 //                 { t: 'booted', ... }  { t: 'off' }  { t: 'error', message }  { t: 'stats', load, buffered }
-//                 { t: 'panel', leds, screens }  { t: 'songs', added, errors }
+//                 { t: 'panel', leds, screens }  { t: 'midiOut', data }  { t: 'songs', added, errors }
 //                 { t: 'player', state, current, position, entries? }
 import createEmu88 from './emu88.js';
 
 const BLOCK = 256;				// frames per rendered block
 const DOTS = 64 * 1024;			// the largest dot grid is the MV-30's 240 x 64
 const SCREEN_SIZE = 4 * 4 + 80 + 64 + 28;	// sizeof(emu88_screen)
+const MIDI_OUT = 64 * 1024;		// takes any message emu88_read_midi_out() keeps
 
 let m = null, out = null;
 const S = { ctx: 0, id: -1, epoch: 0, sent: 0, played: 0, target: 2048, running: false, rate: 0, ports: 1 };
-let blockPtr = 0, msgPtr = 0, msgSize = 0, screenPtr = 0, dotsPtr = 0;
+let blockPtr = 0, msgPtr = 0, msgSize = 0, screenPtr = 0, dotsPtr = 0, midiOutPtr = 0;
+let midiOutOn = false;			// the page sends the device's MIDI OUT somewhere
 let panelTimer = 0, lastRevision = -1;
 let busy = 0, statFrom = performance.now(), statTimer = 0;
 let player = 0, songSeq = 0, playlistRevision = -1, statusRevision = -1;
@@ -28,6 +31,7 @@ const ready = createEmu88().then((mod) => {
 	blockPtr = m._malloc(BLOCK * 2 * 4);
 	screenPtr = m._malloc(SCREEN_SIZE);
 	dotsPtr = m._malloc(DOTS);
+	midiOutPtr = m._malloc(MIDI_OUT);
 	try { m.FS.mkdir('/roms'); } catch { }
 	m.FS.mkdir('/songs');
 	player = m._emu88_player_create();
@@ -81,7 +85,11 @@ function handle(d) {
 	case 'boot': boot(d.id, d.sampleRate); break;
 	case 'off': powerOff(); post({ t: 'off' }); break;
 	case 'target': S.target = d.frames; pump(); break;
-	case 'midi': if (S.ctx && S.running) midi(d.port, d.data); break;
+	case 'midi': if (S.ctx && S.running) midi(d.groups, d.data); break;
+	case 'midiOut':
+		midiOutOn = !!d.on;
+		if (S.ctx) m._emu88_read_midi_out(S.ctx, midiOutPtr, MIDI_OUT);	// what came before is not sent
+		break;
 	case 'reset': if (S.ctx) m._emu88_play_device_reset(S.ctx); break;
 	case 'silence': if (S.ctx) m._emu88_play_silence(S.ctx); break;
 	case 'buttons': if (S.ctx) m._emu88_set_panel_buttons_wide(S.ctx, d.lo >>> 0, d.hi >>> 0); break;
@@ -170,6 +178,12 @@ function pump() {
 		out.postMessage({ e: S.epoch, b }, [b.buffer]);
 		S.sent += BLOCK;
 	}
+	// the device's MIDI OUT, read even while it goes nowhere so that it never backs up
+	const n = m._emu88_read_midi_out(S.ctx, midiOutPtr, MIDI_OUT);
+	if (n && midiOutOn) {
+		const data = m.HEAPU8.slice(midiOutPtr, midiOutPtr + n);
+		post({ t: 'midiOut', data }, [data.buffer]);
+	}
 	busy += performance.now() - t0;
 }
 
@@ -180,14 +194,17 @@ function stats() {
 	statFrom = now;
 }
 
-function midi(port, data) {
+// A message from a MIDI input to each part group it plays (bit n: group n). A device with fewer groups drops the
+// others, as 88emuPlayer does.
+function midi(groups, data) {
 	if (data.length > msgSize) {
 		if (msgPtr) m._free(msgPtr);
 		msgSize = Math.max(256, data.length);
 		msgPtr = m._malloc(msgSize);
 	}
 	m.HEAPU8.set(data, msgPtr);
-	m._emu88_parse_stream_on_port(S.ctx, Math.min(port, S.ports - 1), msgPtr, data.length);
+	for (let port = 0; port < S.ports; port++)
+		if (groups & (1 << port)) m._emu88_parse_stream_on_port(S.ctx, port, msgPtr, data.length);
 }
 
 // What the panel shows, when it changed.

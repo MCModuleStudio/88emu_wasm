@@ -16,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -45,6 +46,10 @@ struct emu88_data
 	// Played since the last frame was rendered; goes to the device with the next one.
 	std::vector<synthLib::SMidiEvent> midiIn;
 	std::vector<synthLib::SMidiEvent> midiOut;
+	// The device's MIDI OUT as wire bytes, whole messages, until emu88_read_midi_out() takes them.
+	static constexpr size_t MaxMidiOut = 65536;
+	std::deque<std::vector<uint8_t>> midiOutQueue;
+	size_t midiOutQueued = 0;
 
 	std::unique_ptr<synthLib::Resampler> resampler;
 	std::vector<float> left, right;
@@ -64,6 +69,39 @@ struct emu88_data
 		const synthLib::TAudioInputs inputs{};
 		device->process(inputs, _outputs, _frames, midiIn, midiOut);
 		midiIn.clear();
+		queueMidiOut();
+	}
+
+	// process() starts midiOut afresh each call, and with a resampler there are several per render.
+	void queueMidiOut()
+	{
+		for(const auto& event : midiOut)
+		{
+			if(event.type != synthLib::MidiEventType::Midi)
+				continue;
+			std::vector<uint8_t> bytes;
+			if(!event.sysex.empty())
+				bytes.assign(event.sysex.begin(), event.sysex.end());
+			else
+			{
+				const auto length = synthLib::MidiBufferParser::lengthFromStatusByte(event.a);
+				if(length == 0 || length > 3)
+					continue;
+				const uint8_t data[3] = {event.a, event.b, event.c};
+				bytes.assign(data, data + length);
+			}
+			if(bytes.size() > MaxMidiOut)
+				continue;
+			midiOutQueued += bytes.size();
+			midiOutQueue.push_back(std::move(bytes));
+			// nobody reads: the oldest go
+			while(midiOutQueued > MaxMidiOut)
+			{
+				midiOutQueued -= midiOutQueue.front().size();
+				midiOutQueue.pop_front();
+			}
+		}
+		midiOut.clear();
 	}
 
 	void updateResampler()
@@ -326,6 +364,9 @@ void emu88_close_synth(const emu88_context _context)
 	_context->resampler.reset();
 	_context->device.reset();
 	_context->midiIn.clear();
+	_context->midiOut.clear();
+	_context->midiOutQueue.clear();
+	_context->midiOutQueued = 0;
 	for(auto& parser : _context->parsers)
 		parser = synthLib::MidiBufferParser{synthLib::MidiEventSource::Host};
 }
@@ -420,6 +461,32 @@ emu88_return_code emu88_play_silence(const emu88_context _context)
 					return rc;
 			}
 	return EMU88_RC_OK;
+}
+
+size_t emu88_read_midi_out(const emu88_context _context, uint8_t* _buffer, const size_t _bufferSize)
+{
+	if(!_context || !_buffer)
+		return 0;
+	size_t written = 0;
+	auto& queue = _context->midiOutQueue;
+	while(!queue.empty())
+	{
+		const auto& bytes = queue.front();
+		if(bytes.size() > _bufferSize - written)
+		{
+			if(written)
+				break;
+			// it would never fit: drop it rather than block the rest
+		}
+		else
+		{
+			std::memcpy(_buffer + written, bytes.data(), bytes.size());
+			written += bytes.size();
+		}
+		_context->midiOutQueued -= bytes.size();
+		queue.pop_front();
+	}
+	return written;
 }
 
 // ---- front panel

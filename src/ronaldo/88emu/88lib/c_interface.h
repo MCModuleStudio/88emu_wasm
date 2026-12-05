@@ -211,6 +211,11 @@ EMU88_EXPORT emu88_return_code emu88_play_device_reset(emu88_context context);
  * or hold pedal up and All Notes Off on the MT-32 and CM boards, whose firmware predates All Sound
  * Off. Sent to every channel of every input. */
 EMU88_EXPORT emu88_return_code emu88_play_silence(emu88_context context);
+/* What the device sent on its MIDI OUT while frames were rendered, as wire bytes: whole messages,
+ * a SysEx F0 ... F7 in one piece, in the order sent, from every output of the board. Returns the
+ * bytes written; what does not fit waits for the next call, and a message larger than the whole
+ * buffer is dropped (64 KiB takes any). Up to 64 KiB are kept unread, the oldest dropped beyond. */
+EMU88_EXPORT size_t emu88_read_midi_out(emu88_context context, uint8_t* buffer, size_t buffer_size);
 
 /* == Front panel ==
  * The panel is read by the firmware at its own pace; a press has to last long enough to be seen,

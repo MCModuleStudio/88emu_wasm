@@ -34,11 +34,30 @@
 	#volume { width: 150px; accent-color: var(--accent); }
 	.status { margin-left: auto; font-size: 13px; color: var(--muted); }
 	.status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.bad { color: var(--bad); }
-	#midiInputs { display: flex; flex-direction: column; gap: 4px; flex: 1 1 280px; min-width: 0; }
-	.midiIn { display: flex; align-items: center; gap: 8px; min-width: 0; }
-	.midiIn .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
-	.dot { width: 8px; height: 8px; border-radius: 50%; background: #3a3f45; flex: none; }
-	.dot.act { background: var(--ok); }
+	/* MIDI, as 88emuPlayer's settings page: the output, then one row per input with its part groups as a segmented control */
+	#midiRow { align-items: flex-start; }
+	#midiRow > .label { padding-top: 4px; }
+	.midiBody { flex: 1 1 320px; min-width: 0; max-width: 640px; }
+	.midiOutRow { display: flex; align-items: center; gap: 10px; }
+	.midiSub { color: var(--muted); }
+	#midiOutput { flex: 0 1 240px; min-width: 0; }
+	.midiInLabel { margin: 10px 0 5px; color: var(--muted); font-size: 12px; }
+	.midiInputList { display: flex; flex-direction: column; gap: 1px; max-height: 280px; overflow-y: auto; padding: 3px;
+		border: 1px solid #414b52; border-radius: 4px; background: #191d21; }
+	.midiIn { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 4px 2px 8px; border-radius: 3px; }
+	.midiIn:hover { background: #2a3136; }
+	.midiIn .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.groups { display: flex; flex: none; }
+	.groups button { width: 24px; height: 22px; padding: 0; border: 1px solid #66737c; border-right-width: 0; border-radius: 0;
+		background: #15191c; color: #8e9aa2; font-size: 12px; line-height: 20px; }
+	.groups button:first-child { border-radius: 3px 0 0 3px; }
+	.groups button:last-child { border-right-width: 1px; border-radius: 0 3px 3px 0; }
+	.groups button:hover:not(:disabled) { border-color: #66737c; background: #2b3237; }
+	.groups button.on { background: #52616a; color: #fff; }
+	.groups button.on:hover:not(:disabled) { background: #5d6e78; }
+	.groups button.unavailable { opacity: 0.4; }	/* a group the device does not have: its messages are dropped */
+	.midiEmpty { padding: 4px 2px; color: #77838b; font-size: 12px; }
+	.midiNote { margin-top: 6px; color: #77838b; font-size: 12px; line-height: 1.4; }
 	.stats { color: var(--muted); font-size: 12px; padding: 6px 0 4px; font-variant-numeric: tabular-nums; }
 	.foot { color: var(--muted); font-size: 12px; margin-top: 14px; }
 	.foot a { color: var(--muted); }
@@ -87,10 +106,19 @@
 				<details><summary>Full ROM report</summary><pre id="romReport"></pre></details>
 			</div>
 		</div>
-		<div class="row">
+		<div class="row" id="midiRow">
 			<span class="label">MIDI</span>
-			<button id="midiEnable">Enable Web MIDI</button>
-			<div id="midiInputs"></div>
+			<div class="midiBody">
+				<button id="midiEnable">Enable Web MIDI</button>
+				<span id="midiMsg" class="hint"></span>
+				<div id="midiMain" hidden>
+					<div class="midiOutRow"><span class="midiSub">Output</span><select id="midiOutput" title="Where the device's MIDI OUT goes"></select></div>
+					<div class="midiInLabel">MIDI inputs and the part groups they play</div>
+					<div id="midiInputs" class="midiInputList"></div>
+					<div class="midiNote">A web page cannot create virtual MIDI ports. To play from other applications, install a loopback driver
+						such as loopMIDI (the IAC Driver on macOS) and light its port's groups above.</div>
+				</div>
+			</div>
 		</div>
 		<div class="row">
 			<span class="label">Volume</span>

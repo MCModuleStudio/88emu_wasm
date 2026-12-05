@@ -7,9 +7,16 @@ const $ = (id) => document.getElementById(id);
 
 const STORE = 'emu88web.settings';
 const settings = Object.assign({ device: 'sc88pro', panel: true, volume: 100, buffer: 2048, songReset: 'gs',
-	midi: { enabled: false, routes: {} } },
+	midi: { enabled: false, groups: {}, output: '' } },
 	(() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })());
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch { } };
+// Each input played one device input (-1: none) before it could play several part groups.
+if (settings.midi.routes) {
+	settings.midi.groups ??= Object.fromEntries(Object.entries(settings.midi.routes).map(([id, p]) => [id, p < 0 ? 0 : 1 << p]));
+	delete settings.midi.routes;
+}
+settings.midi.groups ??= {};
+settings.midi.output ??= '';
 
 // ---- state ----
 
@@ -68,7 +75,7 @@ worker.onmessage = (e) => {
 		stats.deviceRate = d.deviceRate;
 		stats.underruns = 0;
 		updatePower();
-		renderMidiInputs();
+		renderMidi();
 		status(`${deviceName(d.id)} running (started in ${(d.bootMs / 1000).toFixed(1)} s)`, 'ok');
 		break;
 	case 'off':
@@ -85,6 +92,9 @@ worker.onmessage = (e) => {
 		break;
 	case 'panel':
 		panel?.update(d);
+		break;
+	case 'midiOut':
+		sendMidiOut(d.data);
 		break;
 	case 'songs':
 		if (d.errors.length) status(`${d.errors.length} file${d.errors.length === 1 ? '' : 's'} could not be read: ${d.errors.join('; ')}`, 'warn');
@@ -245,7 +255,7 @@ $('device').onchange = () => {
 	if (runningId !== null && d?.ok) powerOn(selectedId());
 	else panel?.setModel(currentModel());
 	updatePower();
-	renderMidiInputs();
+	renderMidi();
 };
 $('reset').onclick = () => worker.postMessage({ t: 'reset' });
 $('silence').onclick = () => worker.postMessage({ t: 'silence' });
@@ -343,66 +353,143 @@ window.addEventListener('drop', async (e) => {
 });
 
 // ---- Web MIDI ----
+// As 88emuPlayer's MIDI settings: the output the device's MIDI OUT goes to, and every input with the part groups it
+// plays, A to D (the device's MIDI inputs: IN A/B, the SC-8850's USB cables). No group lit: the input is closed. A
+// group the device does not have stays selectable, dimmed; its messages are dropped.
 
-const PORT_NAMES = ['A', 'B', 'C', 'D'];
+const GROUP_NAMES = ['A', 'B', 'C', 'D'];
+const GROUP_A = 1;
+let midiPorts = '';		// the ports the list was made for
+
 function devicePorts() {
 	const d = devices.find((x) => x.id === (runningId ?? selectedId()));
 	return Math.max(1, d?.ports || 1);
 }
 
+// An input without a choice of its own plays group A, as every input used to.
+const inputGroups = (input) => settings.midi.groups[input.id] ?? GROUP_A;
+
 async function enableMidi() {
-	if (!navigator.requestMIDIAccess) { $('midiInputs').textContent = 'This browser has no Web MIDI (Chrome and Edge do)'; return; }
+	const msg = $('midiMsg');
+	if (!navigator.requestMIDIAccess) { msg.textContent = 'This browser has no Web MIDI (Chrome and Edge do)'; return; }
 	try {
 		midiAccess = await navigator.requestMIDIAccess({ sysex: true });
 	} catch {
 		try { midiAccess = await navigator.requestMIDIAccess(); }
-		catch (e) { $('midiInputs').textContent = 'MIDI access was not granted: ' + e.message; return; }
+		catch (e) { msg.textContent = 'MIDI access was not granted: ' + e.message; return; }
 	}
 	settings.midi.enabled = true;
 	save();
+	msg.textContent = '';
 	$('midiEnable').hidden = true;
-	midiAccess.onstatechange = renderMidiInputs;
-	renderMidiInputs();
+	$('midiMain').hidden = false;
+	// opening and closing ports also fires this: the list is made again only when ports come or go
+	midiAccess.onstatechange = () => { if (portsKey() !== midiPorts) renderMidi(); };
+	renderMidi();
 }
 $('midiEnable').onclick = enableMidi;
 
-// Each input: an activity lamp, its name, and the device input it plays (or none).
-function renderMidiInputs() {
+const portsKey = () => [...midiAccess.inputs.values(), ...midiAccess.outputs.values()]
+	.map((p) => p.type + p.id + p.name + p.state).join('|');
+
+// An input with groups lit is open and plays them; one with none is closed, so that other programs can have it.
+function connectInput(input) {
+	const groups = inputGroups(input);
+	if (!groups) {
+		input.onmidimessage = null;
+		input.close().catch(() => { });
+		return;
+	}
+	input.onmidimessage = (e) => {
+		if (runningId !== null) worker.postMessage({ t: 'midi', groups: inputGroups(input), data: e.data });
+	};
+}
+
+function renderMidi() {
 	if (!midiAccess) return;
+	midiPorts = portsKey();
+	renderMidiOutput();
 	const box = $('midiInputs');
 	box.textContent = '';
 	const inputs = [...midiAccess.inputs.values()];
-	if (!inputs.length) { box.textContent = 'No MIDI input devices'; return; }
+	if (!inputs.length) {
+		box.appendChild(Object.assign(document.createElement('div'), { className: 'midiEmpty', textContent: 'No MIDI input devices available' }));
+		return;
+	}
 	const ports = devicePorts();
 	for (const input of inputs) {
 		const row = document.createElement('div');
 		row.className = 'midiIn';
-		const dot = document.createElement('span');
-		dot.className = 'dot';
 		const name = document.createElement('span');
 		name.className = 'name';
 		name.textContent = input.name || input.id;
 		name.title = [input.manufacturer, input.name].filter(Boolean).join(' · ');
-		const sel = document.createElement('select');
-		const route = settings.midi.routes[input.id] ?? 0;
-		sel.appendChild(new Option('Off', '-1'));
-		for (let p = 0; p < ports; p++) sel.appendChild(new Option(ports > 1 ? `Input ${PORT_NAMES[p]}` : 'On', String(p)));
-		sel.value = String(Math.min(route, ports - 1));
-		sel.onchange = () => { settings.midi.routes[input.id] = Number(sel.value); save(); };
-		row.append(dot, name, sel);
+		const seg = document.createElement('div');
+		seg.className = 'groups';
+		const buttons = GROUP_NAMES.map((g, i) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.textContent = g;
+			b.title = i < ports ? `Play part group ${g}` : `Part group ${g}: not on this device`;
+			b.classList.toggle('unavailable', i >= ports);
+			b.onclick = () => {
+				settings.midi.groups[input.id] = inputGroups(input) ^ (1 << i);
+				save();
+				connectInput(input);
+				show();
+			};
+			seg.appendChild(b);
+			return b;
+		});
+		const show = () => buttons.forEach((b, i) => {
+			const on = (inputGroups(input) >> i & 1) === 1;
+			b.classList.toggle('on', on);
+			b.setAttribute('aria-pressed', String(on));
+		});
+		show();
+		row.append(name, seg);
 		box.appendChild(row);
-		let blink = 0;
-		input.onmidimessage = (e) => {
-			const port = Number(sel.value);
-			if (port < 0 || runningId === null) return;
-			worker.postMessage({ t: 'midi', port, data: e.data });
-			// note and controller traffic lights the lamp; clock and active sensing do not
-			if (e.data[0] < 0xf8) {
-				dot.classList.add('act');
-				clearTimeout(blink);
-				blink = setTimeout(() => dot.classList.remove('act'), 120);
-			}
-		};
+		connectInput(input);
+	}
+}
+
+// The output the device's MIDI OUT goes to, or <none>. A saved choice that is not there now shows <none> and comes
+// back when the port does.
+let midiOut = null;
+function renderMidiOutput() {
+	const sel = $('midiOutput');
+	sel.textContent = '';
+	sel.appendChild(new Option('<none>', ''));
+	for (const o of midiAccess.outputs.values()) sel.appendChild(new Option(o.name || o.id, o.id));
+	const want = settings.midi.output && midiAccess.outputs.get(settings.midi.output);
+	sel.value = want ? want.id : '';
+	useMidiOutput(want || null);
+}
+$('midiOutput').onchange = () => {
+	settings.midi.output = $('midiOutput').value;
+	save();
+	useMidiOutput(midiAccess.outputs.get(settings.midi.output) || null);
+};
+
+function useMidiOutput(output) {
+	if (output === midiOut) return;
+	midiOut?.close().catch(() => { });
+	midiOut = output;
+	worker.postMessage({ t: 'midiOut', on: !!output });
+}
+
+// The worker's bytes are whole messages; each goes out on its own, SysEx only with the permission for it.
+function sendMidiOut(data) {
+	if (!midiOut) return;
+	for (let i = 0; i < data.length;) {
+		const st = data[i];
+		let n;
+		if (st === 0xf0) { n = data.indexOf(0xf7, i) - i + 1; if (n <= 0) break; }
+		else n = st < 0x80 || st >= 0xf4 ? 1 : st === 0xf1 || st === 0xf3 || (st & 0xe0) === 0xc0 ? 2 : 3;
+		const msg = data.subarray(i, i + n);
+		i += n;
+		if (st < 0x80 || (st === 0xf0 && !midiAccess.sysexEnabled)) continue;
+		try { midiOut.send(msg); } catch { }
 	}
 }
 
