@@ -18,6 +18,7 @@ worker.onerror = (e) => status('The emulator failed to load' + (e.message ? ': '
 // the module is about 2 MB: say so when a slow connection keeps it
 const slowLoad = setTimeout(() => status('Still downloading the emulator (about 2 MB)…', 'warn'), 15000);
 let devices = [];
+let scanned = false;		// ROMs were chosen at least once
 let runningId = null;		// the device that runs, or null
 let bootingId = null;
 let ac = null, outNode = null, gain = null, audioReady = null;
@@ -45,12 +46,14 @@ worker.onmessage = (e) => {
 		break;
 	case 'devices': {
 		devices = d.devices;
+		scanned = true;
 		const ok = devices.filter((x) => x.ok);
 		$('romInfo').textContent = `${d.files} files, ${ok.length} device${ok.length === 1 ? '' : 's'} available (${d.scanMs} ms)`;
 		runningId = bootingId = null;
 		renderDevices();
 		updatePower();
-		status(ok.length ? 'Choose a device and power it on' : 'No device was recognised in these files', ok.length ? '' : 'warn');
+		status(ok.length ? 'Choose a device and power it on'
+			: 'No device has all its ROMs in these files; choose one to see which files it needs', ok.length ? '' : 'warn');
 		break;
 	}
 	case 'booting':
@@ -100,22 +103,79 @@ worker.onmessage = (e) => {
 const deviceName = (id) => devices.find((x) => x.id === id)?.name ?? '?';
 const selectedId = () => Number($('device').value);
 
+// Devices without their ROMs can be chosen too, to see which files they still need; they cannot be powered on.
 function renderDevices() {
 	const sel = $('device');
 	sel.textContent = '';
+	if (!scanned) {
+		sel.appendChild(document.createElement('option')).textContent = 'Choose ROMs first';
+		sel.disabled = true;
+		renderMissing();
+		panel?.setModel(currentModel());
+		return;
+	}
 	for (const d of devices) {
 		const o = document.createElement('option');
 		o.value = d.id;
 		o.textContent = d.ok ? d.name : `${d.name} (ROMs missing)`;
-		o.disabled = !d.ok;
-		if (!d.ok) o.title = d.roms;
 		sel.appendChild(o);
 	}
 	const ok = devices.filter((x) => x.ok);
-	const pick = ok.find((x) => x.key === settings.device) || ok[0];
+	const pick = ok.find((x) => x.key === settings.device) || ok[0] || devices.find((x) => x.key === settings.device) || devices[0];
 	if (pick) sel.value = pick.id;
-	sel.disabled = !ok.length;
+	sel.disabled = false;
+	renderMissing();
 	panel?.setModel(currentModel());
+}
+
+const selectedDevice = () => devices.find((x) => x.id === selectedId());
+
+// The chosen device's missing ROMs, from the library's report: a component's line reads "<component> — <status>"
+// and the "Filename:" lines below it are the names it is looked for under; the CM-64's two boards each start
+// with "== <board> ==".
+function missingRoms(report) {
+	const items = [];
+	let board = '', cur = null;
+	for (const line of report.split('\n')) {
+		const half = line.match(/^== (.*) ==$/);
+		if (half) { board = half[1] + ': '; cur = null; continue; }
+		const head = line.match(/^(.+) — (Missing|Found|Found \(unverified\)|Available from a compatible image)$/);
+		if (head) {
+			cur = head[2] === 'Missing' ? { name: board + head[1], files: [] } : null;
+			if (cur) items.push(cur);
+		} else if (!line.trim()) cur = null;
+		else if (cur && line.startsWith('Filename: ')) cur.files.push(line.slice(10));
+	}
+	return items;
+}
+
+function renderMissing() {
+	const d = selectedDevice(), row = $('romMissing');
+	row.hidden = !scanned || !d || d.ok;
+	if (row.hidden) return;
+	const list = $('romMissingList');
+	list.textContent = '';
+	for (const { name, files } of missingRoms(d.roms)) {
+		const li = document.createElement('li');
+		li.append(name + ': ');
+		const names = files;
+		if (!names.length) li.append('a dump with one of the known checksums (no standard filename)');
+		names.forEach((n, i) => {
+			if (i) li.append(' or ');
+			const m = n.match(/^(\S+) \((\d+) bytes \/ (\d+) KiB\)$/);
+			const code = document.createElement('code');
+			code.textContent = m ? m[1] : n;
+			li.append(code);
+			if (m) li.append(` (${m[3]} KiB)`);
+		});
+		list.appendChild(li);
+	}
+	if (!list.children.length) {
+		const li = document.createElement('li');
+		li.textContent = 'Its ROM set is incomplete; see the full report.';
+		list.appendChild(li);
+	}
+	$('romReport').textContent = d.roms;
 }
 
 function currentModel() {
@@ -127,7 +187,7 @@ function currentModel() {
 
 function updatePower() {
 	const p = $('power'), on = runningId !== null || bootingId !== null;
-	p.disabled = $('device').disabled || bootingId !== null;
+	p.disabled = $('device').disabled || bootingId !== null || (!on && !selectedDevice()?.ok);
 	p.textContent = bootingId !== null ? 'Starting…' : on ? 'Power off' : 'Power on';
 	p.classList.toggle('on', on);
 	$('reset').disabled = $('silence').disabled = runningId === null;
@@ -179,10 +239,12 @@ $('power').onclick = () => {
 	powerOn(selectedId()).catch((e) => status('Audio could not start: ' + e.message, 'bad'));
 };
 $('device').onchange = () => {
-	const d = devices.find((x) => x.id === selectedId());
-	if (d) { settings.device = d.key; save(); }
-	if (runningId !== null) powerOn(selectedId());
+	const d = selectedDevice();
+	if (d?.ok) { settings.device = d.key; save(); }
+	renderMissing();
+	if (runningId !== null && d?.ok) powerOn(selectedId());
 	else panel?.setModel(currentModel());
+	updatePower();
 	renderMidiInputs();
 };
 $('reset').onclick = () => worker.postMessage({ t: 'reset' });

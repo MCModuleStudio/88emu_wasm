@@ -42,6 +42,15 @@
 	.foot { color: var(--muted); font-size: 12px; margin-top: 14px; }
 	.foot a { color: var(--muted); }
 	body.dragging main .card { outline: 2px dashed var(--accent); outline-offset: 2px; }
+	#romMissing { align-items: flex-start; }
+	.missingBody { flex: 1 1 280px; min-width: 0; }
+	#romMissingList { margin: 0; padding: 0; list-style: none; color: var(--warn); }
+	#romMissingList li { padding: 1px 0; overflow-wrap: anywhere; }
+	#romMissingList code { font: 13px ui-monospace, Consolas, monospace; color: var(--text); }
+	#romMissing details { margin-top: 4px; }
+	#romMissing summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+	#romReport { margin: 6px 0 0; padding: 8px 10px; max-height: 320px; overflow: auto; background: var(--input); border: 1px solid var(--line);
+		border-radius: 5px; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 	@media (max-width: 560px) { .row > .label { width: 100%; } .status { margin-left: 0; width: 100%; } }
 </style>
 </head>
@@ -69,6 +78,13 @@
 			<button id="power" class="primary" disabled>Power on</button>
 			<button id="reset" disabled title="The device's own reset: GS Reset on the Sound Canvas family, All Parameters Reset on the MT-32 and CM boards">Reset</button>
 			<button id="silence" disabled title="All Sound Off on every channel (Hold Off and All Notes Off on the MT-32 and CM boards)">Silence</button>
+		</div>
+		<div class="row" id="romMissing" hidden>
+			<span class="label">Missing</span>
+			<div class="missingBody">
+				<ul id="romMissingList"></ul>
+				<details><summary>Full ROM report</summary><pre id="romReport"></pre></details>
+			</div>
 		</div>
 		<div class="row">
 			<span class="label">MIDI</span>
