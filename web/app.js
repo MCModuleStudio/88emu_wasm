@@ -13,6 +13,9 @@ const save = () => { try { localStorage.setItem(STORE, JSON.stringify(settings))
 // ---- state ----
 
 const worker = new Worker(new URL('./emu-worker.js', import.meta.url), { type: 'module' });
+worker.onerror = (e) => status('The emulator failed to load' + (e.message ? ': ' + e.message : '') + '. Reload to try again.', 'bad');
+// the module is about 2 MB: say so when a slow connection keeps it
+const slowLoad = setTimeout(() => status('Still downloading the emulator (about 2 MB)…', 'warn'), 15000);
 let devices = [];
 let runningId = null;		// the device that runs, or null
 let bootingId = null;
@@ -34,6 +37,7 @@ worker.onmessage = (e) => {
 	const d = e.data;
 	switch (d.t) {
 	case 'ready':
+		clearTimeout(slowLoad);
 		devices = d.devices;
 		renderDevices();
 		status(`Emulator ready (88emu ${d.version}). Choose your ROMs.`);
