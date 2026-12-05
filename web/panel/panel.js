@@ -288,6 +288,9 @@ export class Panel {
 			const k = Math.min(this.wrap.clientWidth / 612, 3);
 			this.root.style.transform = `scale(${k})`;
 			this.wrap.style.height = px(187 * k);
+			// the dot-matrix panels draw at the size they show
+			this.lcd?.refit?.();
+			this.lcd2?.refit?.();
 		};
 		this.resizeObserver = new ResizeObserver(resize);
 		this.resizeObserver.observe(this.wrap);

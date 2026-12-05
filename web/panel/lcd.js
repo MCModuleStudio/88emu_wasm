@@ -140,7 +140,6 @@ export function geometryFor(model, screen) {
 	return null;
 }
 
-const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 const css = (c) => '#' + c.toString(16).padStart(6, '0');
 
 // erf, Abramowitz and Stegun 7.1.26 (error below 1.5e-7): plenty for an 8-bit shadow.
@@ -150,6 +149,9 @@ function erf(x) {
 	return s * y;
 }
 
+// The styles above are in texture pixels, as 88emuPlayer composes them. Here the canvas holds the device pixels it
+// covers on screen and the dots are drawn at that size: a texture-sized canvas left to the browser to scale lost the
+// 1 px gaps' proportion, so a stroke two dots wide fell apart into two thin lines with the glass between them.
 export class GraphicLcd {
 	constructor(canvas, geometry) {
 		const { style, w, h } = geometry;
@@ -158,40 +160,59 @@ export class GraphicLcd {
 		this.h = h;
 		this.texW = style.texW || w * style.pitch;
 		this.texH = style.texH || h * style.pitch;
-		canvas.width = this.texW;
-		canvas.height = this.texH;
 		this.canvas = canvas;
 		this.ctx = canvas.getContext('2d');
-		this.base = this.makeBase();
-		this.frame = this.ctx.createImageData(this.texW, this.texH);
 		this.shadow = style.winW ? this.makeShadow() : null;
+		this.base = null;
+		this.dots = null;
+		this.segments = undefined;
+		this.fit();
 	}
+
+	// Sizes the canvas to the device pixels it shows (the texture's size while it has no layout yet); true if
+	// that changed.
+	fit() {
+		const r = this.canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+		const pw = Math.round(r.width * dpr) || this.texW, ph = Math.round(r.height * dpr) || this.texH;
+		if (this.base && pw === this.canvas.width && ph === this.canvas.height) return false;
+		this.canvas.width = pw;
+		this.canvas.height = ph;
+		this.sx = pw / this.texW;
+		this.sy = ph / this.texH;
+		this.base = this.makeBase();
+		return true;
+	}
+
+	// After the panel's scale changed: the last frame again, at the new size.
+	refit() { if (this.fit()) this.render(this.dots, this.segments); }
 
 	isDot(x, y) {
 		const s = this.style;
 		return s.cellW === 0 || (x % s.cellW < s.cellW - 1 && y % s.cellH < s.cellH - 1);
 	}
 
-	fillDot(data, x, y, c) {
-		const s = this.style, x0 = s.ox + x * s.pitch, y0 = s.oy + y * s.pitch;
-		for (let yy = y0; yy < y0 + s.dot && yy < this.texH; yy++)
-			for (let xx = x0; xx < x0 + s.dot && xx < this.texW; xx++) {
-				const i = (yy * this.texW + xx) * 4;
-				data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255;
-			}
+	// The dots for which `test` holds, each a dot x dot square at its place on the pitch, in canvas pixels.
+	dotPath(test) {
+		const s = this.style, p = new Path2D(), dw = s.dot * this.sx, dh = s.dot * this.sy;
+		for (let y = 0; y < this.h; y++)
+			for (let x = 0; x < this.w; x++)
+				if (test(x, y)) p.rect((s.ox + x * s.pitch) * this.sx, (s.oy + y * s.pitch) * this.sy, dw, dh);
+		return p;
 	}
 
 	// The glass with its unlit dots.
 	makeBase() {
-		const img = this.ctx.createImageData(this.texW, this.texH), d = img.data;
-		const glass = rgb(this.style.glass);
-		for (let i = 0; i < d.length; i += 4) { d[i] = glass[0]; d[i + 1] = glass[1]; d[i + 2] = glass[2]; d[i + 3] = 255; }
+		const c = document.createElement('canvas');
+		c.width = this.canvas.width;
+		c.height = this.canvas.height;
+		const g = c.getContext('2d');
+		g.fillStyle = css(this.style.glass);
+		g.fillRect(0, 0, c.width, c.height);
 		if (this.style.off !== this.style.glass) {
-			const off = rgb(this.style.off);
-			for (let y = 0; y < this.h; y++)
-				for (let x = 0; x < this.w; x++) if (this.isDot(x, y)) this.fillDot(d, x, y, off);
+			g.fillStyle = css(this.style.off);
+			g.fill(this.dotPath((x, y) => this.isDot(x, y)));
 		}
-		return img;
+		return c;
 	}
 
 	// The CM windows' two inner shadows: black at 30 % offset by (+2, +2) dp and at 15 % by (-2, -2) dp, each
@@ -219,15 +240,15 @@ export class GraphicLcd {
 	// dots: w * h bytes, nonzero lit, or null for all unlit. segments: the SC-880's 25 digits, or null for dark
 	// ones; undefined draws no digit row at all.
 	render(dots, segments) {
-		const d = this.frame.data;
-		d.set(this.base.data);
+		this.dots = dots;
+		this.segments = segments;
+		const g = this.ctx;
+		g.drawImage(this.base, 0, 0);
 		if (dots) {
-			const on = rgb(this.style.on);
-			for (let y = 0; y < this.h; y++)
-				for (let x = 0; x < this.w; x++) if (dots[y * this.w + x]) this.fillDot(d, x, y, on);
+			g.fillStyle = css(this.style.on);
+			g.fill(this.dotPath((x, y) => dots[y * this.w + x]));
 		}
-		this.ctx.putImageData(this.frame, 0, 0);
-		if (this.shadow) this.ctx.drawImage(this.shadow, 0, 0);
+		if (this.shadow) g.drawImage(this.shadow, 0, 0, this.canvas.width, this.canvas.height);
 		if (segments !== undefined) this.drawSegments(segments);
 	}
 
@@ -247,8 +268,9 @@ export class GraphicLcd {
 			() => horizontal(x0, left, right, bottom), () => vertical(x0, left, mid, bottom), () => vertical(x0, left, top, mid),
 			() => horizontal(x0, left, right, mid)][i]();
 		g.save();
+		g.scale(this.sx, this.sy);	// the digits are laid out in texture pixels
 		// x' = x - slant * (y - (digitTop + digitH / 2)): the top leans right, the middle stays put.
-		g.setTransform(1, 0, -slant, 1, slant * (digitTop + digitH / 2), 0);
+		g.transform(1, 0, -slant, 1, slant * (digitTop + digitH / 2), 0);
 		for (let slot = 0; slot < DIGITS; slot++) {
 			const x0 = s.ox + pitch * (slot + 0.5) - digitW / 2;
 			const lit = seg ? seg[slot] : 0;
