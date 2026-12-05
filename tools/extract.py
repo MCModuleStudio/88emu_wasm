@@ -15,6 +15,8 @@ What is taken:
     WebAssembly, and natively on the interpreters (CHIPS_FORCE_NO_JIT).
   * The framework libraries (baseLib, synthLib, hardwareLib) and dsp56kBase file by file: what
     the closure reaches and the .cpp of the same name. mc68k is not reached at all.
+  * The 88emuPlayer's song player (jucePlayerLib/midiPlayer) and synthLib's SMF / RCP decoders,
+    without the JUCE file reader (wasm/player_midi_file.cpp replaces it).
 
 Then patches/*.patch are applied in name order: what this project changes in those files.
 
@@ -36,6 +38,10 @@ ROOTS = [
     "ronaldo/88emu/88lib/c_interface.cpp",
     "ronaldo/88emu/88lib/rom/romInventory.cpp",   # RomInventory of rom/romloader.h
     "ronaldo/88emu/88lib/rom/romScanner.cpp",     # RomLoader of rom/romloader.h
+    # The player's song player and the file decoders it reads SMF and Recomposer files with.
+    "framework/juce/jucePlayerLib/midiPlayer.cpp",
+    "framework/synthLib/midi/smfReader.cpp", "framework/synthLib/midi/rcpDecoder.cpp",
+    "framework/synthLib/midi/rcpTrack.cpp", "framework/synthLib/midi/rcpTempo.cpp",
 ]
 WHOLE = [
     "cpu/h8500", "cpu/m6801", "cpu/mcs96", "cpu/sh2",
@@ -46,8 +52,9 @@ WHOLE = [
     "3rdparty/libresample/src", "3rdparty/libresample/include",
 ]
 SOURCE_EXT = (".cpp", ".c", ".h", ".hpp", ".inc")
-# The native JIT back ends and asmjit's register pool: never compiled here. Tests (they have a main).
-EXCLUDE = re.compile(r"_jit_(x86|arm64)\.h$|/jit_x64_|_test\.(cpp|c)$")
+# The native JIT back ends and asmjit's register pool: never compiled here. Tests (they have a main). The player's
+# file reader, which reads through JUCE: wasm/player_midi_file.cpp stands in for it.
+EXCLUDE = re.compile(r"_jit_(x86|arm64)\.h$|/jit_x64_|_test\.(cpp|c)$|jucePlayerLib/midiFile\.cpp$")
 
 # Copied as they are, next to what they cover (paths relative to source/; LICENSE.md is the repository's).
 LICENSES = ["cpu/dsp56300/LICENSE.md", "3rdparty/libresample/LICENSE-BSD.txt", "3rdparty/libresample/LICENSE-LGPL.txt"]
@@ -66,6 +73,9 @@ PANEL_ASSETS = [
     "efx_led_green.svg", "efx_led_amber.svg", "sc880_key.svg", "sc880_key_lit.svg",
     "sc8850_assets.png", "mv30_assets.png", "sc880_overlay.png", "cm_led_on.png",
     "knob.png", "cm_volume_knob.png", "value_knob.png",
+    # the player's transport
+    "player_play.svg", "player_pause.svg", "player_stop.svg",
+    "player_play_dark.svg", "player_pause_dark.svg", "player_stop_dark.svg",
 ]
 BUTTON_HEADERS = ["boards/sc88types.h", "boards/sc88pro.h", "boards/sc8850.h", "boards/laBoard.h", "boards/mv30types.h", "boards/proe.h"]
 
@@ -119,7 +129,9 @@ def archive(repo, paths):
     """{path: bytes} of HEAD's version of each path (relative to repo)."""
     out = {}
     for i in range(0, len(paths), 150):     # keeps the command line short on Windows
-        data = run("git", "archive", "--format=tar", "HEAD", "--", *paths[i:i + 150], cwd=repo, binary=True)
+        # The blobs' own bytes: without this, core.autocrlf would make the result depend on the machine.
+        data = run("git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", "--format=tar", "HEAD", "--",
+                   *paths[i:i + 150], cwd=repo, binary=True)
         with tarfile.open(fileobj=io.BytesIO(data)) as t:
             for m in t.getmembers():
                 if m.isfile():

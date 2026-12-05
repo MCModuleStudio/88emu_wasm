@@ -2,8 +2,10 @@
 // .rcss (layout) and ui/Emu88Editor*.cpp, Emu88EditorBindings.h (switches, lamps, knobs, keys). Optional: the page
 // imports this module only while the panel is switched on.
 //
-//   const panel = new Panel(host, api);   api: { send(msg), setVolume(v), togglePower(), openDeviceMenu() }
-//   panel.setModel(deviceId); panel.setPower(running); panel.update(state); panel.setVolume(v); panel.destroy();
+//   const panel = new Panel(host, api);
+//   api: { send(msg), setVolume(v), togglePower(), openDeviceMenu(), addSongs(), dropSongs(files), player(op, args) }
+//   panel.setModel(deviceId); panel.setPower(running); panel.update(state); panel.setVolume(v);
+//   panel.setPlayer({ state, current, entries }, entriesChanged); panel.destroy();
 import { ENUMS } from './gen/buttons.js';
 import { CharLcd, GraphicLcd, geometryFor, isLaModel, M } from './lcd.js';
 
@@ -301,6 +303,7 @@ export class Panel {
 	}
 
 	destroy() {
+		this.menu?.remove();
 		this.ac.abort();
 		this.resizeObserver.disconnect();
 		clearInterval(this.mv30Timer);
@@ -333,11 +336,12 @@ export class Panel {
 		node('div', 'lcdSecond powerOffPanel', r);
 
 		this.volumeKnob = node('div', 'volumeKnob', r);
-		this.volumeKnob.title = '音量（拖动或滚轮，双击复位）';
+		this.volumeKnob.title = 'Volume: drag or scroll, double-click for 100 %';
 		this.wireVolume(this.volumeKnob);
 		const dev = node('div', 'deviceSelect', r);
-		dev.title = '选择机型';
+		dev.title = 'Choose the device';
 		dev.addEventListener('click', () => this.api.openDeviceMenu?.());
+		this.buildPlayer(r);
 
 		// SC-88 / SC-55 family
 		const legacy = node('div', 'modelLegacy', r);
@@ -368,7 +372,7 @@ export class Panel {
 			else face8850(e, SC8850_FACE, 'face');
 		}
 		face8850(this.hit(g8850, 'bt8850Preview', 'sc8850Preview', 114, 76, 'PREVIEW (P)'), SC8850_PREVIEW, 'face');
-		this.encoder(g8850, 'bt8850Value', 517, 17, 76, E.Sc8850Button.ValuePush, 'VALUE：拖动或滚轮旋转，单击按下 (Space)');
+		this.encoder(g8850, 'bt8850Value', 517, 17, 76, E.Sc8850Button.ValuePush, 'VALUE: drag or scroll to turn, click to push (Space)');
 
 		// SC-880
 		const g880 = node('div', 'model880', r);
@@ -378,7 +382,7 @@ export class Panel {
 			if (lamp) node('img', 'faceOn', e).src = ASSETS + 'sc880_key_lit.svg';
 		}
 		node('img', 'face', this.hit(g880, 'bt880Preview', 'preview', 116, 74, 'PHRASE PREVIEW (Tab)')).src = ASSETS + 'preview.svg';
-		this.encoder(g880, 'bt880Value', 444, 32, 44, E.Sc880Button.DialPush, 'VALUE：拖动或滚轮旋转，单击按下 (Space)');
+		this.encoder(g880, 'bt880Value', 444, 32, 44, E.Sc880Button.DialPush, 'VALUE: drag or scroll to turn, click to push (Space)');
 		const overlay = node('img', 'overlay', g880);
 		overlay.src = ASSETS + 'sc880_overlay.png';
 		overlay.alt = '';
@@ -408,7 +412,7 @@ export class Panel {
 			e.appendChild(document.createTextNode(label));
 		}
 		for (let n = 1; n <= 4; n++) this.add('ledProEBeat' + n, node('div', 'proeBeat', pe, { left: px(397 + 12 * (n - 1)), top: '149px' }));
-		this.encoder(pe, 'btProEDial', 548, 136, 40, null, 'TEMPO / VALUE：拖动或滚轮旋转 (↑ / ↓)');
+		this.encoder(pe, 'btProEDial', 548, 136, 40, null, 'TEMPO / VALUE: drag or scroll to turn (↑ / ↓)');
 
 		// the switches' presses
 		for (const b of SC88) {
@@ -639,6 +643,91 @@ export class Panel {
 		return true;
 	}
 
+	// ---- the song player (emu88Player.rml's playlist and transport, Emu88EditorPlaylist.cpp) ----
+
+	buildPlayer(r) {
+		this.playlist = node('div', 'playlist', r);
+		this.playlistEntries = node('div', 'playlistEntries', this.playlist);
+		const add = node('div', 'hit playlistAdd', r);
+		add.title = 'Add MIDI / RCP files';
+		add.addEventListener('click', () => this.api.addSongs?.());
+		const toggle = node('div', 'hit playerButton playerToggle', r);
+		toggle.title = 'Play / pause';
+		this.playGraphic = node('img', 'face', toggle);
+		this.pauseGraphic = node('img', 'face hidden', toggle);
+		toggle.addEventListener('click', () => this.api.player('toggle'));
+		const stop = node('div', 'hit playerButton playerStop', r);
+		stop.title = 'Stop';
+		this.stopGraphic = node('img', 'face', stop);
+		stop.addEventListener('click', () => this.api.player('stop'));
+		for (const i of [this.playGraphic, this.pauseGraphic, this.stopGraphic]) { i.alt = ''; i.draggable = false; }
+
+		// files dropped on the list are songs; a row dragged within it moves
+		const pl = this.playlist;
+		pl.addEventListener('dragover', (e) => { e.preventDefault(); pl.classList.add('dragover'); });
+		pl.addEventListener('dragleave', () => pl.classList.remove('dragover'));
+		pl.addEventListener('drop', (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			pl.classList.remove('dragover');
+			const row = e.dataTransfer.getData('application/x-emu88-row');
+			if (row !== '') {
+				const to = this.rowIndexAt(e.clientY);
+				if (to !== Number(row)) this.api.player('move', { from: Number(row), to });
+				return;
+			}
+			this.api.dropSongs?.([...e.dataTransfer.files]);
+		});
+		pl.addEventListener('contextmenu', (e) => { e.preventDefault(); this.openPlaylistMenu(e); });
+		this.setPlayer({ state: 0, current: -1, entries: [] }, true);
+	}
+
+	rowIndexAt(y) {
+		const rows = [...this.playlistEntries.querySelectorAll('.playlistEntry')];
+		for (let i = 0; i < rows.length; i++) {
+			const b = rows[i].getBoundingClientRect();
+			if (y < b.top + b.height / 2) return i;
+		}
+		return Math.max(0, rows.length - 1);
+	}
+
+	setPlayer(p, entriesChanged) {
+		if (entriesChanged) {
+			const list = this.playlistEntries;
+			list.textContent = '';
+			if (!p.entries.length) node('div', 'playlistEmpty', list).textContent = 'Drop MIDI files here';
+			p.entries.forEach((entry, i) => {
+				const row = node('div', 'playlistEntry', list);
+				row.draggable = true;
+				const name = node('div', 'playlistEntryName', row);
+				name.textContent = entry.name;
+				const m = Math.floor(entry.duration / 60), s = Math.round(entry.duration % 60);
+				row.title = `${entry.name} (${m}:${String(s).padStart(2, '0')})`;
+				const remove = node('div', 'playlistRemove', row);
+				remove.textContent = 'X';
+				remove.title = 'Remove from playlist';
+				remove.addEventListener('click', (e) => { e.stopPropagation(); this.api.player('remove', { index: i }); });
+				row.addEventListener('click', () => this.api.player('play', { index: i }));
+				row.addEventListener('dragstart', (e) => e.dataTransfer.setData('application/x-emu88-row', String(i)));
+			});
+		}
+		[...this.playlistEntries.querySelectorAll('.playlistEntry')].forEach((row, i) => row.classList.toggle('current', i === p.current));
+		const playing = p.state === 1;
+		this.playGraphic.classList.toggle('hidden', playing);
+		this.pauseGraphic.classList.toggle('hidden', !playing);
+		this.hasSongs = p.entries.length > 0;
+	}
+
+	openPlaylistMenu(e) {
+		this.menu?.remove();
+		const menu = this.menu = node('div', 'p88menu', document.body, { left: e.clientX + 'px', top: e.clientY + 'px' });
+		const item = node('div', 'p88menuItem' + (this.hasSongs ? '' : ' disabled'), menu);
+		item.textContent = 'Clear Playlist';
+		item.addEventListener('click', () => { if (this.hasSongs) this.api.player('clear'); menu.remove(); });
+		const close = (ev) => { if (!menu.contains(ev.target)) { menu.remove(); window.removeEventListener('pointerdown', close, true); } };
+		setTimeout(() => window.addEventListener('pointerdown', close, true), 0);
+	}
+
 	// ---- device state ----
 
 	setModel(model) {
@@ -649,6 +738,10 @@ export class Panel {
 		const cmBezel = isCm(model) || isLaModel(model);
 		const mt32 = model === M.Mt32Old || model === M.Mt32New;
 		this.art.src = ASSETS + ARTWORK.get(model) + '_panel.png';
+		// the grey bezels get the darker transport faces; the MT-32's dark one keeps the light ones
+		const dark = (cmBezel && !mt32) || model === M.Sc8850 || model === M.Sc8820 || model === M.ProE;
+		for (const [img, name] of [[this.playGraphic, 'player_play'], [this.pauseGraphic, 'player_pause'], [this.stopGraphic, 'player_stop']])
+			img.src = ASSETS + name + (dark ? '_dark' : '') + '.svg';
 		const cls = {
 			modelSc88: model === M.Sc88, modelSc88VL: model === M.Sc88VL, modelSc88Pro: model === M.Sc88Pro,
 			modelSc8850: model === M.Sc8850, modelSc880: model === M.Sc880, modelSc55: isSc55(model) && !noPanel,

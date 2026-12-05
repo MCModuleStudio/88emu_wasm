@@ -41,10 +41,11 @@ if(EMSCRIPTEN)
 	target_compile_options(emu88 PUBLIC -fwasm-exceptions -msimd128)
 	target_link_options(emu88 INTERFACE -fwasm-exceptions -sALLOW_TABLE_GROWTH=1)
 
-	# emu88.js + emu88.wasm: the C interface, nothing else. Every emu88_* function of c_interface.h
-	# is exported under its C name with a leading underscore, as Emscripten does.
+	# emu88.js + emu88.wasm: the C interface and the song player's, nothing else. Every emu88_* function of
+	# c_interface.h and wasm/emu88_player.h is exported under its C name with a leading underscore, as Emscripten does.
 	file(READ ${S}/ronaldo/88emu/88lib/c_interface.h EMU88_HEADER)
-	string(REGEX MATCHALL "emu88_[a-z0-9_]+\\(" EMU88_CALLS "${EMU88_HEADER}")
+	file(READ ${CMAKE_CURRENT_SOURCE_DIR}/wasm/emu88_player.h EMU88_PLAYER_HEADER)
+	string(REGEX MATCHALL "emu88_[a-z0-9_]+\\(" EMU88_CALLS "${EMU88_HEADER}${EMU88_PLAYER_HEADER}")
 	list(REMOVE_DUPLICATES EMU88_CALLS)
 	set(EMU88_EXPORTS _malloc _free)
 	foreach(c IN LISTS EMU88_CALLS)
@@ -53,7 +54,7 @@ if(EMSCRIPTEN)
 	endforeach()
 	list(JOIN EMU88_EXPORTS "," EMU88_EXPORTS)
 
-	add_executable(emu88wasm wasm/emu88_wasm.cpp)
+	add_executable(emu88wasm wasm/emu88_wasm.cpp wasm/emu88_player.cpp wasm/player_midi_file.cpp)
 	target_link_libraries(emu88wasm PRIVATE emu88)
 	set_target_properties(emu88wasm PROPERTIES OUTPUT_NAME emu88 SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/site)
 	# WORKERFS lets the web page's worker mount the user's ROM files without reading them whole.

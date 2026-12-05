@@ -1,4 +1,4 @@
-# Upstream files and the patches against them keep their bytes (gearmulator uses CRLF).
+# Upstream files (the blobs' own bytes, see tools/extract.py) and the patches against them keep their bytes.
 src/** -text
 patches/** -text
 web/panel/assets/** binary

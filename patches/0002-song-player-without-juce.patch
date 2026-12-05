@@ -1,0 +1,32 @@
+diff --git a/src/framework/juce/jucePlayerLib/midiPlayer.cpp b/src/framework/juce/jucePlayerLib/midiPlayer.cpp
+index bb6a9e8..3fc8458 100644
+--- a/src/framework/juce/jucePlayerLib/midiPlayer.cpp
++++ b/src/framework/juce/jucePlayerLib/midiPlayer.cpp
+@@ -2,7 +2,7 @@
+ 
+ #include "midiFile.h"
+ 
+-#include "juce_core/juce_core.h"
++#include <filesystem>
+ 
+ #include <algorithm>
+ #include <array>
+@@ -23,15 +23,9 @@ namespace jucePlayer
+         static std::shared_ptr<Song> load(const std::string& _path)
+         {
+             auto song = std::make_shared<Song>();
+-            const auto file = juce::File::getCurrentWorkingDirectory().getChildFile(_path);
+-            song->info.path = file.getFullPathName().toStdString();
+-            auto name = file.getFileName();
+-#if JUCE_MAC
+-            // macOS hands out decomposed names - "e" followed by a combining accent - and
+-            // RmlUi draws each combining mark as a glyph of its own. The path stays as is.
+-            name = name.convertToPrecomposedUnicode();
+-#endif
+-            song->info.name = name.toStdString();
++            // Without JUCE: the path as given, the name its last component.
++            song->info.path = _path;
++            song->info.name = std::filesystem::path(_path).filename().string();
+             if (!midiFile::read(_path, song->events, song->info.error))
+             {
+                 song->events.clear();

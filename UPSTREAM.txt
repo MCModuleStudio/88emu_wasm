@@ -1,9 +1,9 @@
 gearmulator 887dc56ce72b1226a59d773114d894d12e0ef928 (2026-12-04)
 dsp56300    8b731966f9792789adc39fe180a8cf68508f816a
 taken from HEAD (the checkout had uncommitted changes, left out)
-patches: 0001-c-interface-panel-state.patch
+patches: 0001-c-interface-panel-state.patch, 0002-song-player-without-juce.patch
 
-300 files:
+309 files:
   3rdparty/libresample/include/libresample.h
   3rdparty/libresample/src/configtemplate.h
   3rdparty/libresample/src/filterkit.c
@@ -163,6 +163,9 @@ patches: 0001-c-interface-panel-state.patch
   framework/hardwareLib/tc160g22af.h
   framework/hardwareLib/upd765.cpp
   framework/hardwareLib/upd765.h
+  framework/juce/jucePlayerLib/midiFile.h
+  framework/juce/jucePlayerLib/midiPlayer.cpp
+  framework/juce/jucePlayerLib/midiPlayer.h
   framework/synthLib/analog/analogFilter.cpp
   framework/synthLib/analog/analogFilter.h
   framework/synthLib/audioTypes.h
@@ -177,6 +180,12 @@ patches: 0001-c-interface-panel-state.patch
   framework/synthLib/lcdfonts.h
   framework/synthLib/mameResamplers.cpp
   framework/synthLib/mameResamplers.h
+  framework/synthLib/midi/midiFile.h
+  framework/synthLib/midi/rcpDecoder.cpp
+  framework/synthLib/midi/rcpInternal.h
+  framework/synthLib/midi/rcpTempo.cpp
+  framework/synthLib/midi/rcpTrack.cpp
+  framework/synthLib/midi/smfReader.cpp
   framework/synthLib/midi/songReset.cpp
   framework/synthLib/midi/songReset.h
   framework/synthLib/midiBufferParser.cpp

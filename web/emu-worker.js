@@ -4,9 +4,11 @@
 // page -> worker  { t: 'init', audio: MessagePort }   { t: 'roms', files: [File] }   { t: 'boot', id, sampleRate }
 //                 { t: 'off' }  { t: 'midi', port, data }  { t: 'reset' }  { t: 'silence' }  { t: 'target', frames }
 //                 { t: 'panel', on }  { t: 'buttons', lo, hi }  { t: 'mv30', lo, hi, foot }  { t: 'encoder', d }
+//                 { t: 'songs', files: [File] }  { t: 'player', op: play|toggle|stop|remove|move|clear, index, from, to }
 // worker -> page  { t: 'ready', version, devices }  { t: 'devices', devices, files }  { t: 'booting', id }
 //                 { t: 'booted', ... }  { t: 'off' }  { t: 'error', message }  { t: 'stats', load, buffered }
-//                 { t: 'panel', leds, screens }
+//                 { t: 'panel', leds, screens }  { t: 'songs', added, errors }
+//                 { t: 'player', state, current, position, entries? }
 import createEmu88 from './emu88.js';
 
 const BLOCK = 256;				// frames per rendered block
@@ -18,6 +20,7 @@ const S = { ctx: 0, id: -1, epoch: 0, sent: 0, played: 0, target: 2048, running:
 let blockPtr = 0, msgPtr = 0, msgSize = 0, screenPtr = 0, dotsPtr = 0;
 let panelTimer = 0, lastRevision = -1;
 let busy = 0, statFrom = performance.now(), statTimer = 0;
+let player = 0, songSeq = 0, playlistRevision = -1, statusRevision = -1;
 
 const ready = createEmu88().then((mod) => {
 	m = mod;
@@ -25,8 +28,11 @@ const ready = createEmu88().then((mod) => {
 	screenPtr = m._malloc(SCREEN_SIZE);
 	dotsPtr = m._malloc(DOTS);
 	try { m.FS.mkdir('/roms'); } catch { }
+	m.FS.mkdir('/songs');
+	player = m._emu88_player_create();
+	setInterval(pollPlayer, 100);
 	post({ t: 'ready', version: m.UTF8ToString(m._emu88_get_library_version_string()), devices: devices() });
-}, (e) => post({ t: 'error', message: '模块加载失败：' + e }));
+}, (e) => post({ t: 'error', message: 'The emulator failed to load: ' + e }));
 
 self.onmessage = (e) => ready.then(() => { if (m) handle(e.data); });
 
@@ -80,6 +86,8 @@ function handle(d) {
 	case 'buttons': if (S.ctx) m._emu88_set_panel_buttons_wide(S.ctx, d.lo >>> 0, d.hi >>> 0); break;
 	case 'mv30': if (S.ctx) m._emu88_set_mv30_panel(S.ctx, d.lo >>> 0, d.hi >>> 0, d.foot ? 1 : 0); break;
 	case 'encoder': if (S.ctx) m._emu88_turn_panel_encoder(S.ctx, d.d | 0); break;
+	case 'songs': addSongs(d.files); break;
+	case 'player': playerCommand(d); break;
 	case 'panel':
 		clearInterval(panelTimer);
 		lastRevision = -1;
@@ -103,6 +111,7 @@ function mountRoms(files) {
 
 function powerOff() {
 	S.running = false;
+	if (player) m._emu88_player_stop(player);
 	if (out) out.postMessage({ stop: S.epoch });
 	if (S.ctx) m._emu88_free_context(S.ctx);
 	S.ctx = 0;
@@ -115,12 +124,13 @@ function boot(id, sampleRate) {
 	post({ t: 'booting', id });
 	const ctx = m._emu88_create_context();
 	m._emu88_select_device(ctx, id);
+	m._emu88_player_set_device(player, id);
 	m._emu88_set_stereo_output_samplerate(ctx, sampleRate);
 	const t0 = performance.now();
 	const rc = m._emu88_open_synth(ctx);
 	if (rc !== 0) {
 		m._emu88_free_context(ctx);
-		post({ t: 'error', message: `开机失败（代码 ${rc}）`, id });
+		post({ t: 'error', message: `Power-on failed (code ${rc})`, id });
 		post({ t: 'off' });
 		return;
 	}
@@ -146,7 +156,7 @@ function pump() {
 	if (!S.running || !out) return;
 	const t0 = performance.now();
 	while (S.sent - S.played < S.target) {
-		m._emu88_render_float(S.ctx, blockPtr, BLOCK);
+		m._emu88_player_render_float(player, S.ctx, blockPtr, BLOCK);
 		const b = m.HEAPF32.slice(blockPtr >> 2, (blockPtr >> 2) + BLOCK * 2);
 		out.postMessage({ e: S.epoch, b }, [b.buffer]);
 		S.sent += BLOCK;
@@ -190,4 +200,55 @@ function pollPanel() {
 		screens.push(s);
 	}
 	post({ t: 'panel', leds: m._emu88_get_panel_leds(S.ctx), screens }, transfer);
+}
+
+// ---- the song player ----
+
+// Each song in a folder of its own, so the playlist shows the file's own name.
+function addSongs(files) {
+	const reader = new FileReaderSync();
+	let added = 0;
+	const errors = [];
+	for (const f of files) {
+		const dir = `/songs/${songSeq++}`;
+		m.FS.mkdir(dir);
+		const path = `${dir}/${f.name.replace(/[\/]/g, '_')}`;
+		m.FS.writeFile(path, new Uint8Array(reader.readAsArrayBuffer(f)));
+		const p = cstr(path);
+		if (m._emu88_player_add_file(player, p)) added++;
+		else errors.push(text((b, n) => m._emu88_player_get_error(player, b, n)));
+		m._free(p);
+	}
+	post({ t: 'songs', added, errors });
+	pollPlayer();
+}
+
+function playerCommand(d) {
+	switch (d.op) {
+	case 'play': m._emu88_player_play(player, d.index); break;
+	case 'toggle': m._emu88_player_toggle(player); break;
+	case 'stop': m._emu88_player_stop(player); break;
+	case 'remove': m._emu88_player_remove(player, d.index); break;
+	case 'move': m._emu88_player_move(player, d.from, d.to); break;
+	case 'clear': m._emu88_player_clear(player); break;
+	}
+	pollPlayer();
+}
+
+// The playlist when it changed, the state when that did.
+function pollPlayer() {
+	if (!player) return;
+	const lr = m._emu88_player_get_playlist_revision(player), sr = m._emu88_player_get_status_revision(player);
+	if (lr === playlistRevision && sr === statusRevision) return;
+	const msg = { t: 'player', state: m._emu88_player_get_state(player), current: m._emu88_player_get_current(player),
+		position: m._emu88_player_get_position(player) };
+	if (lr !== playlistRevision) {
+		msg.entries = [];
+		for (let i = 0; i < m._emu88_player_get_count(player); i++)
+			msg.entries.push({ name: text((b, n) => m._emu88_player_get_name(player, i, b, n)),
+				duration: m._emu88_player_get_duration(player, i) });
+	}
+	playlistRevision = lr;
+	statusRevision = sr;
+	post(msg);
 }
