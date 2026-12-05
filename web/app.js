@@ -6,7 +6,8 @@ const $ = (id) => document.getElementById(id);
 // ---- settings (keys and values are stable ASCII ids) ----
 
 const STORE = 'emu88web.settings';
-const settings = Object.assign({ device: 'sc88pro', panel: true, volume: 100, buffer: 2048, midi: { enabled: false, routes: {} } },
+const settings = Object.assign({ device: 'sc88pro', panel: true, volume: 100, buffer: 2048, songReset: 'gs',
+	midi: { enabled: false, routes: {} } },
 	(() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })());
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch { } };
 
@@ -202,6 +203,19 @@ $('buffer').onchange = () => {
 	save();
 	worker.postMessage({ t: 'target', frames: settings.buffer });
 };
+// The song player's reset before each song: emu88_player.h's EMU88_SONG_RESET_* (synthLib::midi::ResetMode).
+const SONG_RESET = { off: 0, gm: 1, gs: 2, mt32: 3, gm2: 4 };
+function applySongReset() {
+	if (!(settings.songReset in SONG_RESET)) settings.songReset = 'gs';
+	$('songReset').value = settings.songReset;
+	worker.postMessage({ t: 'songReset', mode: SONG_RESET[settings.songReset] });
+}
+$('songReset').onchange = () => {
+	settings.songReset = $('songReset').value;
+	save();
+	applySongReset();
+};
+
 function labelBuffers() {
 	const rate = ac ? ac.sampleRate : 48000;
 	for (const o of $('buffer').options) o.textContent = `${o.textContent.replace(/ \(.*/, '')} (${Math.round(o.value / rate * 1000)} ms)`;
@@ -380,6 +394,7 @@ $('panelToggle').onchange = () => setPanel($('panelToggle').checked);
 
 setVolume(settings.volume);
 labelBuffers();
+applySongReset();
 setPanel(settings.panel);
 if (settings.midi.enabled) enableMidi();
 setInterval(renderStats, 500);

@@ -5,6 +5,7 @@
 //                 { t: 'off' }  { t: 'midi', port, data }  { t: 'reset' }  { t: 'silence' }  { t: 'target', frames }
 //                 { t: 'panel', on }  { t: 'buttons', lo, hi }  { t: 'mv30', lo, hi, foot }  { t: 'encoder', d }
 //                 { t: 'songs', files: [File] }  { t: 'player', op: play|toggle|stop|remove|move|clear, index, from, to }
+//                 { t: 'songReset', mode }
 // worker -> page  { t: 'ready', version, devices }  { t: 'devices', devices, files }  { t: 'booting', id }
 //                 { t: 'booted', ... }  { t: 'off' }  { t: 'error', message }  { t: 'stats', load, buffered }
 //                 { t: 'panel', leds, screens }  { t: 'songs', added, errors }
@@ -88,6 +89,7 @@ function handle(d) {
 	case 'encoder': if (S.ctx) m._emu88_turn_panel_encoder(S.ctx, d.d | 0); break;
 	case 'songs': addSongs(d.files); break;
 	case 'player': playerCommand(d); break;
+	case 'songReset': m._emu88_player_set_reset_mode(player, d.mode | 0); break;
 	case 'panel':
 		clearInterval(panelTimer);
 		lastRevision = -1;
