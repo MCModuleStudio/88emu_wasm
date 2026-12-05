@@ -224,7 +224,8 @@ function labelBuffers() {
 
 // ---- files: ROMs, and songs for the player ----
 
-const MIN_ROM = 32 * 1024, MAX_ROM = 64 * 1024 * 1024;
+// The smallest image the library knows is the MV-30's 1 KiB LCD font (romRegistry.h); the scan itself only reads files of a size it knows.
+const MIN_ROM = 1024, MAX_ROM = 64 * 1024 * 1024;
 const SONG = /\.(mid|midi|kar|rcp|r36|g36)$/i;
 
 // Songs go to the playlist; everything else of a ROM's size is offered to the ROM scan, which replaces the ROMs.
@@ -236,7 +237,7 @@ function useFiles(list) {
 		$('romInfo').textContent = `Identifying ${roms.length} files…`;
 		worker.postMessage({ t: 'roms', files: roms });
 	} else if (!songs.length) {
-		$('romInfo').textContent = 'None of these files has the size of a ROM (32 KiB to 64 MiB)';
+		$('romInfo').textContent = 'None of these files has the size of a ROM (1 KiB to 64 MiB)';
 	}
 }
 

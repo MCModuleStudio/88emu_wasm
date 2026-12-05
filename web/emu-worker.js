@@ -98,11 +98,18 @@ function handle(d) {
 	}
 }
 
-// The user's ROM files, mounted where the library looks; they are read when needed, not copied.
+// The user's ROM files, mounted where the library looks; they are read when needed, not copied. Each keeps its own
+// name, which the library matches against the boards' standard filenames (a named, correctly sized image counts as
+// that board's ROM even when its hash is unknown); a name seen before goes in a folder of its own.
 function mountRoms(files) {
 	powerOff();
 	try { m.FS.unmount('/roms'); } catch { }
-	const blobs = files.map((f, i) => ({ name: `${i}_${f.name.replace(/[^\w.\-]/g, '_')}`, data: f }));
+	const seen = new Map();
+	const blobs = files.map((f) => {
+		const n = seen.get(f.name) || 0;
+		seen.set(f.name, n + 1);
+		return { name: n ? `dup${n}/${f.name}` : f.name, data: f };
+	});
 	m.FS.mount(m.WORKERFS, { blobs }, '/roms');
 	const p = cstr('/roms');
 	const t0 = performance.now();
