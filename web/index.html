@@ -11,6 +11,7 @@
 		color-scheme: dark;
 	}
 	* { box-sizing: border-box; }
+	[hidden] { display: none !important; }	/* .row's display: flex would otherwise show a hidden row */
 	body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, "Segoe UI", sans-serif; }
 	header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 14px 16px 6px; max-width: 1260px; margin: 0 auto; }
 	h1 { margin: 0; font-size: 20px; font-weight: 600; }

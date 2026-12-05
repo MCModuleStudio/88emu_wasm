@@ -22,32 +22,66 @@ const LR_GLYPH = [
 	 '1100000110', '11000000110', '11000000110', '11000000011', '11000000011'],
 ].map(g => g.map(r => r.padEnd(11, '0')));
 const LR_POS = [[70, 264], [232, 264]];
-// Packed as the little-endian RGBA of an ImageData word: lit dots black, unlit ones a faint shade.
-const CHAR_ON = 0xff000000;
-const CHAR_OFF = 0x38000000;
+// Lit dots black, unlit ones a faint shade (alpha 0x38).
+const CHAR_ON = '#000';
+const CHAR_OFF = 'rgba(0, 0, 0, 0.2196)';
 
+// The layout above is in the 741 x 268 texture's pixels, as 88emuPlayer composes it. Like the dot-matrix panels
+// below, the canvas holds the device pixels it covers on screen and every dot is drawn at that size: the texture
+// scaled down by the browser kept some 1 px gaps and lost others, so the characters came out broken and uneven.
 export class CharLcd {
 	constructor(canvas) {
 		this.canvas = canvas;
-		canvas.width = CHAR_W;
-		canvas.height = CHAR_H;
 		this.ctx = canvas.getContext('2d');
-		this.image = this.ctx.createImageData(CHAR_W, CHAR_H);
-		this.px = new Uint32Array(this.image.data.buffer);
+		this.frame = null;	// the last [ddram, cgram], for redrawing at a new size
+		this.fit();
+	}
+
+	// Sizes the canvas to the device pixels it shows (the texture's size while it has no layout yet) and fits the
+	// texture in it as object-fit: contain did; true if the size changed.
+	fit() {
+		const r = this.canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+		const pw = Math.round(r.width * dpr) || CHAR_W, ph = Math.round(r.height * dpr) || CHAR_H;
+		if (this.scale && pw === this.canvas.width && ph === this.canvas.height) return false;
+		this.canvas.width = pw;
+		this.canvas.height = ph;
+		this.scale = Math.min(pw / CHAR_W, ph / CHAR_H);
+		this.ox = (pw - CHAR_W * this.scale) / 2;
+		this.oy = (ph - CHAR_H * this.scale) / 2;
+		return true;
+	}
+
+	// After the panel's scale changed: the last frame again, at the new size.
+	refit() {
+		if (!this.fit()) return;
+		if (this.frame) this.render(this.frame[0], this.frame[1], false);
+		else this.reset();
 	}
 
 	// Nothing drawn: the glass of the artwork shows through.
-	reset() { this.ctx.clearRect(0, 0, CHAR_W, CHAR_H); }
-
-	render(ddram, cgram, blank) {
-		this.px.fill(0);
-		if (!blank) this.drawContents(ddram, cgram);
-		this.ctx.putImageData(this.image, 0, 0);
+	reset() {
+		this.frame = null;
+		this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 	}
 
-	put(row, col, c) {
-		if (row < 0 || row >= CHAR_H || col < 0 || col >= CHAR_W) return;
-		this.px[row * CHAR_W + col] = c;
+	render(ddram, cgram, blank) {
+		if (blank) { this.reset(); return; }
+		this.frame = [ddram, cgram];
+		this.on = new Path2D();
+		this.off = new Path2D();
+		this.drawContents(ddram, cgram);
+		const g = this.ctx;
+		g.clearRect(0, 0, this.canvas.width, this.canvas.height);
+		g.fillStyle = CHAR_OFF;
+		g.fill(this.off);
+		g.fillStyle = CHAR_ON;
+		g.fill(this.on);
+	}
+
+	// A w x h block of texture pixels at (row, col), lit or unlit.
+	put(row, col, w, h, lit) {
+		const s = this.scale;
+		(lit ? this.on : this.off).rect(this.ox + col * s, this.oy + row * s, w * s, h * s);
 	}
 
 	// A glyph's row bits: the SC-55 font from code 16 on, the eight user glyphs below it.
@@ -59,12 +93,7 @@ export class CharLcd {
 	drawChar(row, col, ch, cgram) {
 		for (let i = 0; i < 7; i++) {
 			const bits = this.row(ch, cgram, i);
-			for (let j = 0; j < 5; j++) {
-				const c = bits & (1 << (4 - j)) ? CHAR_ON : CHAR_OFF;
-				const r = row + i * 6, cc = col + j * 6;
-				for (let ii = 0; ii < 5; ii++)
-					for (let jj = 0; jj < 5; jj++) this.put(r + ii, cc + jj, c);
-			}
+			for (let j = 0; j < 5; j++) this.put(row + i * 6, col + j * 6, 5, 5, bits & (1 << (4 - j)));
 		}
 	}
 
@@ -72,21 +101,16 @@ export class CharLcd {
 	drawLevel(row, col, ch, cgram, width) {
 		for (let i = 0; i < 8; i++) {
 			const bits = this.row(ch, cgram, i);
-			for (let j = 0; j < width; j++) {
-				const c = bits & (1 << (4 - j)) ? CHAR_ON : CHAR_OFF;
-				const r = row + i * 11, cc = col + j * 26;
-				for (let ii = 0; ii < 9; ii++)
-					for (let jj = 0; jj < 24; jj++) this.put(r + ii, cc + jj, c);
-			}
+			for (let j = 0; j < width; j++) this.put(row + i * 11, col + j * 26, 24, 9, bits & (1 << (4 - j)));
 		}
 	}
 
 	drawLr(ch, cgram) {
-		const c = this.row(ch, cgram, 0) & 1 ? CHAR_ON : CHAR_OFF;
+		const lit = this.row(ch, cgram, 0) & 1;
 		for (let g = 0; g < 2; g++)
 			for (let i = 0; i < 12; i++)
 				for (let j = 0; j < 11; j++)
-					if (LR_GLYPH[g][i][j] === '1') this.put(i + LR_POS[g][0], j + LR_POS[g][1], c);
+					if (LR_GLYPH[g][i][j] === '1') this.put(i + LR_POS[g][0], j + LR_POS[g][1], 1, 1, lit);
 	}
 
 	drawContents(ddram, cgram) {

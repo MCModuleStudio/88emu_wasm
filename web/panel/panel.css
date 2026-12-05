@@ -12,19 +12,27 @@
 .p88 canvas.lcdCanvas { display: block; width: 100%; height: 100%; object-fit: contain; }
 .p88.modelSc8850 .lcd { left: 165px; top: 28px; width: 175px; height: 70px; }
 .p88.modelCm .lcd { left: 162px; top: 23px; width: 218px; height: 41px; }
-.p88.modelCm .powerOffDisplay { padding-top: 14px; height: 27px; }
+.p88.modelCm .powerOffDisplay { padding-top: 14px; }
 .p88.modelCm32l .lcd { left: 162px; top: 34px; width: 218px; height: 20px; }
-.p88.modelCm32l .powerOffDisplay { padding-top: 4px; height: 16px; font-size: 11px; }
+.p88.modelCm32l .powerOffDisplay { padding-top: 4px; font-size: 11px; }
 .p88 .lcdSecond { display: none; position: absolute; left: 162px; top: 81px; width: 218px; height: 20px; pointer-events: none; }
 .p88.modelCm64 .lcdSecond.screen { display: block; }
 .p88.modelSc8820 .lcd { left: 164px; top: 28px; width: 180px; height: 71px; }
 .p88.modelMv30 .lcd { left: 162px; top: 23px; width: 291px; height: 78px; }
 .p88.modelProE .lcd { left: 162px; top: 23px; width: 218px; height: 41px; }
-.p88.modelProE .powerOffDisplay { padding-top: 14px; height: 27px; }
+.p88.modelProE .powerOffDisplay { padding-top: 14px; }
 .p88.modelNoDisplay .lcd.screen { visibility: hidden; }
 .p88 .powerOffPanel { background: #272c29; }
+/* border-box as in the rcss: the cover is the .lcd box, its padding inside it */
 .p88 .powerOffDisplay { display: none; background: #272c29; color: #81877f; text-align: center; padding-top: 26px;
-	height: 50px; font-size: 12px; }
+	box-sizing: border-box; font-size: 12px; }
+/* Artwork with the lit orange glass printed in its window: scaled, the glass bleeds a device pixel past its edge, so
+ * the covers reach 1 dp beyond it (the text stays where it was). The SC-8850's glass, its shaded rim included, is
+ * larger than the dot area its .lcd box holds: 162..344 x 26..99 dp. */
+.p88.orangeGlass .powerOffPanel, .p88.orangeGlass .powerOffDisplay { left: 155px; top: 21px; width: 211px; height: 78px; }
+.p88.orangeGlass .powerOffDisplay { padding-top: 27px; }
+.p88.orangeGlass.modelSc8850 .powerOffPanel, .p88.orangeGlass.modelSc8850 .powerOffDisplay { left: 161px; top: 25px; width: 184px; height: 75px; }
+.p88.orangeGlass.modelSc8850 .powerOffDisplay { padding-top: 29px; }
 .p88.powerOff .powerOffDisplay { display: block; }
 .p88.powerOff .lcd.screen, .p88.powerOff .lcdSecond.screen, .p88.powerOff .overlay { visibility: hidden; }
 .p88.powerOff.modelCm64 .lcdSecond.powerOffPanel { display: block; }

@@ -32,6 +32,7 @@ const ARTWORK = new Map([
 	[M.Nu20b, 'sc88exp'], [M.Miig5, 'sc88exp'], [M.Mv30, 'mv30'], [M.ProE, 'proe'], [M.Sc55St, 'sc55pc'],
 	[M.Cm300, 'sc55pc'], [M.Scc1a, 'sc55pc'], [M.Scb55, 'sc55pc'], [M.Rlp3237, 'sc55pc'],
 ]);
+const ORANGE_GLASS = new Set(['sc88', 'sc88vl', 'sc88pro', 'sc55', 'sc55mk2', 'sc8850']);
 
 // ---- switch bindings: [element, button, key (KeyboardEvent.code), label] ----
 
@@ -751,6 +752,8 @@ export class Panel {
 			modelCm: cmBezel, modelCm32l: cmBezel && model !== M.Cm32p && model !== M.Cm64, modelCm64: model === M.Cm64,
 			modelMt32: mt32, modelSc8820: model === M.Sc8820, modelMv30: model === M.Mv30, modelProE: model === M.ProE,
 			modelNoPanel: noPanel, modelNoDisplay: !hasLcd(model),
+			// artwork with the lit orange glass printed in its window, which the power-off cover has to hide
+			orangeGlass: ORANGE_GLASS.has(ARTWORK.get(model)),
 		};
 		for (const [k, v] of Object.entries(cls)) this.root.classList.toggle(k, v);
 		this.get('btSc88Map').title = model === M.Sc88Pro || model === M.Sk88Pro ? 'SC-88 MAP (2)' : 'EQ (2)';
