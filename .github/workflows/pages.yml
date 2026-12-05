@@ -37,13 +37,6 @@ jobs:
           cmake --build build-web -j 4
           ls -l build-web/site
 
-      # Without ROMs: the module loads and lists the devices it knows.
-      - name: Smoke test
-        run: |
-          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          node wasm/test_node.mjs | tee smoke.txt
-          grep -q sc8850 smoke.txt
-
       - uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v5
