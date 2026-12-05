@@ -120,8 +120,9 @@ function renderDevices() {
 
 function currentModel() {
 	if (runningId !== null) return runningId;
-	const id = selectedId();
-	return Number.isFinite(id) ? id : 2;	// the SC-88Pro's artwork until there is a choice
+	const sel = $('device');
+	// the SC-88Pro's artwork until there is a choice (an empty select's value is '', which Number() makes 0)
+	return sel.disabled || sel.value === '' ? 2 : Number(sel.value);
 }
 
 function updatePower() {
